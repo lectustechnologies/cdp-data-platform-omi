@@ -30,14 +30,6 @@ INTENTIONAL_BUDGET_CHANGES = {
     # scenarios twice each on a local emulator and a Redis service. Budgeted in ci-budget.yaml (p50 7).
     ("backend-hermetic-e2e.yml", "pipeline-lab-scenarios", "runs-on"): "ubuntu-latest",
     ("backend-hermetic-e2e.yml", "pipeline-lab-scenarios", "timeout-minutes"): "25",
-    # Lane 8 adds a port-map job to the reusable workflow. It is skipped on
-    # the pinned nightly, and its PR and main-push budget is fixed here.
-    ("backend-go-checks.yml", "port-tasks", "runs-on"): "ubuntu-latest",
-    ("backend-go-checks.yml", "port-tasks", "timeout-minutes"): "90",
-    ("backend-go-checks.yml", "port-task-tests", "runs-on"): "ubuntu-latest",
-    ("backend-go-checks.yml", "port-task-tests", "timeout-minutes"): "15",
-    # #25814 adds locked Python setup and an emulator replay to the Go check.
-    ("backend-go-checks.yml", "check", "timeout-minutes"): "30",
     # iOS Compile Check: the 40-min ceiling sat below the measured cold path
     # (39:25 real steps + ~1 min post-job Post Setup Flutter cache save, run
     # 39634604539 attempt 1), cancelling a healthy cold job after every real
@@ -86,15 +78,6 @@ INTENTIONAL_BUDGET_CHANGES = {
     ("backend-hermetic-e2e.yml", "listen-pusher-stack-gauntlet", "timeout-minutes"): "25",
     ("backend-hermetic-e2e.yml", "sync-cloud-tasks-stack-gauntlet", "timeout-minutes"): "25",
     ("backend-hermetic-e2e.yml", "replay-harness-phase0a-gauntlet", "timeout-minutes"): "25",
-    # Linux package smoke: the apt runtime-deps step budget is 20m (cold
-    # cache on a degraded mirror measured ~40-45 KB/s pool throughput in
-    # jobs 120062237675 and 120074210159 — ~14.4 min of pure download), and
-    # a cold run also pays ~70s setup plus ~5m packaging/smoke. At the old
-    # 20m ceiling the cold path was cancelled mid-packaging, and a cancelled
-    # job never saves the apt cache (save-always: false), so every retry
-    # stayed cold. 30m fits the cold path; warm runs still finish in ~7m,
-    # so budget_p50 stays 7.
-    ("desktop-windows-ci.yml", "build-linux", "timeout-minutes"): "30",
 }
 
 
@@ -136,11 +119,6 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(workflow=filename):
                 self.assertIn("  workflow_call:", text)
                 checkout_scope = text
-                if filename == "backend-go-checks.yml":
-                    # Main-push port processing and pull-request scoping are
-                    # event-specific. Only the reusable check job participates
-                    # in the pinned nightly checkout contract.
-                    checkout_scope = jobs(text)["check"]
                 self.assertEqual(len(re.findall(r"uses: actions/checkout@", checkout_scope)),
                                  checkout_scope.count("ref: ${{ inputs.nightly_main_sha || github.sha }}"))
                 # Scripts that read GITHUB_SHA see the workflow-file commit, not the checkout.

@@ -559,7 +559,7 @@ class PrePushCiPredictionTests(unittest.TestCase):
         the workflows' own `on:` blocks makes the next added trigger fail here instead.
         """
         reaching = _workflows_reaching_the_predictor()
-        self.assertIn("desktop-swift-ci.yml", reaching, "predictor call sites moved; update the discovery patterns")
+        self.assertIn("mobile-app-checks.yml", reaching, "predictor call sites moved; update the discovery patterns")
         for workflow, triggers in reaching.items():
             self.assertTrue(triggers, f"{workflow}: no triggers parsed out of its `on:` block")
             for trigger in triggers:

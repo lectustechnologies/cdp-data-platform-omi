@@ -19,11 +19,9 @@ TEXT_IO_SURFACES = (
     'backend/tests/unit/test_app_client_swift_generator.py',
     'backend/tests/unit/test_app_client_ts_generator.py',
     'backend/tests/unit/test_assistant_settings_response_models.py',
-    'backend/tests/unit/test_desktop_rest_inventory.py',
     'backend/tests/unit/test_dev_ask_endpoint.py',
     'backend/tests/unit/test_flutter_rest_inventory.py',
     'backend/tests/unit/test_integration_public_contract.py',
-    'backend/tests/unit/test_windows_rest_inventory.py',
 )
 
 

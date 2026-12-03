@@ -11,7 +11,6 @@
     "backend/routers/chat_first.py"
   ],
   "canonical_prevention_artifact": [
-    "desktop/macos/agent/tests/conversation-journal.test.ts",
     "backend/tests/unit/test_chat_first_proactive_intents.py",
     "backend/charts/monitoring/alerts/resilience.json",
     "app/test/unit/wal_upload_resilience_test.dart"

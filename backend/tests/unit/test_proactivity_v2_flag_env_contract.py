@@ -10,7 +10,6 @@ import yaml
 from scripts.render_backend_runtime_env import _render_cloud_run_state, _render_desktop_backend_state
 from scripts.runtime_env_validation.common import _validate_env_entries, validate_proactivity_v2_posthog_token
 from scripts.runtime_env_validation.manifest import _validate_proactivity_v2_flag_hosts
-from scripts.runtime_env_validation.workflows import _extract_workflow_cloud_run_targets
 
 ROOT = Path(__file__).resolve().parents[3]
 TOKEN = 'PROACTIVITY_V2_POSTHOG_TOKEN'
@@ -71,8 +70,8 @@ def serves_from_store(host):
 
 
 def public_token():
-    swift = (ROOT / 'desktop/macos/Desktop/Sources/PostHogManager.swift').read_text()
-    return re.search(r'apiKey = "(phc_[^"]+)"', swift)[1]
+    env_template = (ROOT / 'backend/.env.dev.template').read_text(encoding='utf-8')
+    return re.search(r'^PROACTIVITY_V2_POSTHOG_TOKEN=(phc_\S+)', env_template, re.MULTILINE)[1]
 
 
 @pytest.mark.parametrize('stage', ['dev', 'prod'])
@@ -169,12 +168,3 @@ def test_cloud_run_render_and_desktop_workflow_bind_plain_token(stage, monkeypat
             actual = {entry['name']: entry for entry in host['env']}
             assert actual[TOKEN] == {'name': TOKEN, 'value': public_token()}
             assert actual[HOST] == {'name': HOST, 'value': 'https://us.posthog.com'}
-    filename = 'desktop_backend_prod.yml' if stage == 'prod' else 'desktop_backend_auto_dev.yml'
-    workflow = yaml.safe_load((ROOT / '.github/workflows' / filename).read_text())
-    targets = _extract_workflow_cloud_run_targets(
-        workflow, env=stage, manifest=source, workflow_root=ROOT / '.github/workflows'
-    )
-    env = targets['services']['desktop-backend']['env_vars']
-    assert env[TOKEN] == public_token()
-    assert env[HOST] == 'https://us.posthog.com'
-    assert TOKEN not in targets['services']['desktop-backend']['secrets']

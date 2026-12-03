@@ -58,62 +58,10 @@
       "whatsNewOpened": 2,
       "wrappedGenerationFailed": 2,
       "wrappedShareFailed": 3
-    },
-    "macos": {
-      "appDetailViewed": 3,
-      "chatFirst": 31,
-      "chatMessageSent": 9,
-      "conversationCreated": 2,
-      "conversationReprocessedDefault": 2,
-      "desktopPromptAnswered": 2,
-      "floatingBarAskOmiOpened": 3,
-      "floatingBarPTTEnded": 7,
-      "floatingBarPTTStarted": 2,
-      "floatingBarQuerySent": 3,
-      "floatingBarToggled": 4,
-      "identify": 3,
-      "integrationNudgeActioned": 3,
-      "knowledgeGraphBuildCompleted": 2,
-      "languageChanged": 2,
-      "launchAtLoginChanged": 4,
-      "memoryAssistantAnalysisRun": 2,
-      "memoryListItemClicked": 2,
-      "menuBarActionClicked": 8,
-      "paywallOpened": 3,
-      "notificationClicked": 3,
-      "notificationDismissed": 3,
-      "notificationRepairTriggered": 2,
-      "notificationSent": 2,
-      "onboardingChatMessageDetailed": 3,
-      "onboardingChatToolUsed": 11,
-      "onboardingCompleted": 2,
-      "onboardingHowDidYouHear": 2,
-      "onboardingStepCompleted": 32,
-      "recordingError": 4,
-      "rewindTimelineNavigated": 2,
-      "screenCaptureBrokenDetected": 4,
-      "screenCaptureResetClicked": 3,
-      "screenCaptureResetCompleted": 2,
-      "settingToggled": 14,
-      "shareAction": 5,
-      "signInCompleted": 2,
-      "signInFailed": 2,
-      "signInStarted": 2,
-      "suggestionAssistantDeliveryOutcome": 2,
-      "suggestionAssistantGateOutcome": 3,
-      "tabChanged": 6,
-      "upgradeSucceeded": 4,
-      "taskIntelligenceAttribution": 4
-    },
-    "windows": {
-      "trackEvent": 22,
-      "trackPaywallOpened": 2
     }
   },
   "private_orphans": {
-    "flutter": [],
-    "macos": [],
-    "windows": []
+    "flutter": []
   },
   "public_orphans": {
     "flutter": [
@@ -182,18 +130,6 @@
       "userIDCopied",
       "voiceResponseToggled",
       "wrappedBannerClicked"
-    ],
-    "macos": [
-      "chatAppSelected",
-      "claudeOAuthCallbackTimeout",
-      "memoryShareButtonClicked",
-      "monitoringSessionRecovered",
-      "onboardingChatMessage",
-      "optInTracking",
-      "optOutTracking",
-      "pageViewed",
-      "permissionDenied"
-    ],
-    "windows": []
+    ]
   }
 }

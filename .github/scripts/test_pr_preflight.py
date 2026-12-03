@@ -679,19 +679,6 @@ class SelectionTests(unittest.TestCase):
         if os.name == "nt":
             self.assertIn("Git/mingw64/libexec/git-core/../../../bin/bash.exe", result.stdout.replace("\\", "/"))
 
-    def test_9402_equivalent_diff_selects_invariants_changelog_and_e2e(self) -> None:
-        checks = select_checks(
-            [
-                "desktop/macos/Desktop/Sources/Providers/ChatProvider.swift",
-                "desktop/macos/agent/src/runtime/control-tools.ts",
-            ],
-            platform="macos",
-        )
-        names = {check.name for check in checks}
-        self.assertIn("product-invariants", names)
-        self.assertIn("desktop-changelog-entry", names)
-        self.assertIn("desktop-e2e-flow-coverage", names)
-
     def test_docs_diff_keeps_contract_small(self) -> None:
         names = {check.name for check in select_checks(["docs/doc/developer/Contribution.mdx"])}
         self.assertEqual(
@@ -704,7 +691,6 @@ class SelectionTests(unittest.TestCase):
                 "product-invariants",
                 "failure-class-protocol",
                 "failure-class-guard-artifact-ratchet",
-                "desktop-changelog-data",
                 "mobile-changelog-data",
                 "deferred-work-markers",
                 "lifecycle-headers",
@@ -713,107 +699,6 @@ class SelectionTests(unittest.TestCase):
                 "docs-volatile-facts",
             },
         )
-
-    def test_9402_equivalent_fixture_fails_missing_invariants_and_flow_coverage(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            temp = Path(tmp)
-            changed = temp / "changed.txt"
-            body = temp / "body.md"
-            changed.write_text(
-                "desktop/macos/Desktop/Sources/Providers/ChatProvider.swift\n"
-                "desktop/macos/Desktop/Sources/Providers/UncoveredRoutingSurface.swift\n"
-                "desktop/macos/agent/src/runtime/control-tools.ts\n",
-                encoding="utf-8",
-            )
-            body.write_text("## Product invariants affected\n\nnone\n", encoding="utf-8")
-            invariant = subprocess.run(
-                [
-                    sys.executable,
-                    ".github/scripts/check_product_invariants.py",
-                    "--changed-files",
-                    str(changed),
-                    "--pr-body-file",
-                    str(body),
-                ],
-                cwd=REPO_ROOT,
-                check=False,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-            )
-            coverage = subprocess.run(
-                [
-                    sys.executable,
-                    "desktop/macos/scripts/check-e2e-flow-coverage.py",
-                    "--strict",
-                    "desktop/macos/Desktop/Sources/Providers/UncoveredRoutingSurface.swift",
-                ],
-                cwd=REPO_ROOT,
-                check=False,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-            )
-            self.assertEqual(invariant.returncode, 1, invariant.stdout)
-            self.assertIn("INV-AUTH-1", invariant.stdout)
-            self.assertIn("INV-CHAT-1", invariant.stdout)
-            self.assertIn("INV-AGENT-*", invariant.stdout)
-            self.assertEqual(coverage.returncode, 1, coverage.stdout)
-            self.assertIn("UNCOVERED", coverage.stdout)
-
-    def test_flow_coverage_discovers_unicode_checkout_path(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "路径 checkout"
-            source = root / "desktop/macos/Desktop/Sources/Fixture.swift"
-            source.parent.mkdir(parents=True)
-            source.write_text("struct Fixture {}\n", encoding="utf-8")
-            env = os.environ.copy()
-            for key in tuple(env):
-                if key.startswith("GIT_"):
-                    del env[key]
-            subprocess.run(["git", "init", "-q", str(root)], check=True, env=env)
-            subprocess.run(["git", "-C", str(root), "add", "."], check=True, env=env)
-            subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    str(root),
-                    "-c",
-                    "user.name=Omi Test",
-                    "-c",
-                    "user.email=omi-test@example.com",
-                    "commit",
-                    "-qm",
-                    "fixture",
-                ],
-                check=True,
-                env=env,
-            )
-            source.write_text("struct Fixture { let value = 1 }\n", encoding="utf-8")
-
-            coverage = subprocess.run(
-                [
-                    sys.executable,
-                    str(REPO_ROOT / "desktop/macos/scripts/check-e2e-flow-coverage.py"),
-                    "--formatter-binary",
-                    "none",
-                    "--base",
-                    "HEAD",
-                    "--strict",
-                ],
-                cwd=root,
-                env=env,
-                check=False,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-            )
-
-        self.assertEqual(coverage.returncode, 1, coverage.stdout)
-        self.assertIn("UNCOVERED", coverage.stdout)
 
     def test_suggest_flag_prints_paste_ready_pr_metadata(self) -> None:
         result = subprocess.run(

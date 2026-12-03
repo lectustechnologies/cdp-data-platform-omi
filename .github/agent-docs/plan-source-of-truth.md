@@ -264,8 +264,7 @@ Retirement sequence:
 2. Ship a lossless unknown-plan fallback in macOS, Windows, Flutter, and web. “Unknown” must preserve the raw string,
    render safe neutral copy, deny unrecognized paid capability, and never silently convert persisted identity to
    `basic`. Flutter's current parser maps an unknown string to Basic (`app/lib/models/subscription.dart`, lines 33-38);
-   macOS has neither Plus/Unlimited-v2 nor an unknown case
-   (`desktop/macos/Desktop/Sources/Services/APIClient/APIClient+Settings.swift`, lines 365-371).
+   historic macOS/Windows desktop clients lacked Plus/Unlimited-v2 and unknown fallbacks.
 3. Add behavioral decode fixtures for all six known values plus a future value in every client. Release those builds.
 4. Replace the two functions with one catalog capability matrix and use it on every plan-bearing response, including
    upgrade responses and 402 details. The generated app-client OpenAPI contract then exposes the complete enum; do
@@ -365,10 +364,7 @@ dependencies land without changing a decision. “Judgment” means one owner mu
 
 7. **C1-C4 — Ship lossless unknown-plan decoding (bounded judgment, safe to parallelize by client; foundation only).**
 
-   - C1 macOS: `desktop/macos/Desktop/Sources/Services/APIClient/APIClient+Settings.swift` and focused decoding/UI
-     tests. Add Plus and Unlimited-v2 plus an unknown raw-value representation.
-   - C2 Windows: `desktop/windows/src/renderer/src/lib/omiApi.generated.ts`, shared billing types/parsers, and renderer
-     tests. Generated unions must be wrapped by a tolerant runtime parser.
+   - C1 macOS & C2 Windows: desktop clients were removed from this repository.
    - C3 Flutter: `app/lib/models/subscription.dart`, generated subscription wire models, and model/provider tests.
      Replace unknown→Basic with a lossless unknown representation and neutral capability behavior.
    - C4 web: `web/app/src/types/user.ts`, `web/app/src/lib/api.ts`, settings plan components, and tests. Unknown values
@@ -380,11 +376,7 @@ dependencies land without changing a decision. “Judgment” means one owner mu
 
 8. **C5-C8 — Replace client plan facts with generated projections (mechanical after C1-C4; parallel by client).**
 
-   - C5 macOS removes value/copy fallbacks from
-     `SettingsContentView+BillingHelpers.swift` and consumes generated identity/allocation DTOs.
-   - C6 Windows removes `PLAN_FALLBACKS` from `desktop/windows/src/renderer/src/lib/billing.ts`; this also eliminates
-     the existing 200-question subtitle/100-question description contradiction at lines 349-358 without choosing a
-     new policy value.
+   - C5 macOS & C6 Windows: desktop clients were removed from this repository.
    - C7 Flutter updates `app/lib/utils/plan_pricing.dart`, settings plan/usage widgets, and ARB templates so numeric
      interpolation comes from catalog responses while translations remain local.
    - C8 web/admin updates settings displays and replaces `web/admin/lib/stripe-subscriptions.ts` (lines 41-48) product literals

@@ -104,23 +104,17 @@ def seed_allowlist(root: Path) -> None:
         "entries": [
             {"path": "app/lib/widgets/contract_interface.dart", "reason": "codegen contract inputs, unimported by design"},
             {"path": "backend/utils/legacy_contract.py", "reason": "lifecycle-permanent ops tooling"},
-            {"path": "desktop/macos/agent/src/runtime/fixture_contract.ts", "reason": "contract test fixtures module"},
-            {"path": "desktop/windows/src/renderer/src/fixture.testkit.ts", "reason": "intentional test infrastructure"},
         ]
     }
     path = root / ".github/scripts/dead_code"
     path.mkdir(parents=True, exist_ok=True)
     (path / "flutter.allowlist.json").write_text(json.dumps(allowlist), encoding="utf-8")
     (path / "backend.allowlist.json").write_text(json.dumps(allowlist), encoding="utf-8")
-    (path / "agent.allowlist.json").write_text(json.dumps(allowlist), encoding="utf-8")
-    (path / "windows.allowlist.json").write_text(json.dumps(allowlist), encoding="utf-8")
 
 
 DEAD_BY_AREA = {
     "flutter": "app/lib/widgets/dead_widget.dart",
     "backend": "backend/utils/dead_module.py",
-    "agent": "desktop/macos/agent/src/runtime/dead.ts",
-    "windows": "desktop/windows/src/renderer/src/dead.tsx",
 }
 
 
@@ -157,12 +151,11 @@ class DeadCodeRatchetTests(unittest.TestCase):
         git("sparse-checkout", "init", "--cone")
         git("sparse-checkout", "set", "backend", ".github")
 
-        # app/ and desktop/ are cone-excluded: their areas carry no signal in
-        # this worktree and are skipped, not failed; CI's dense run enforces.
-        for area in ("flutter", "agent", "windows"):
-            result = run_checker(self.root, "--area", area)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("skipped", result.stdout)
+        # app/ is cone-excluded: its area carries no signal in
+        # this worktree and is skipped, not failed; CI's dense run enforces.
+        result = run_checker(self.root, "--area", "flutter")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("skipped", result.stdout)
 
         # An area inside the cone keeps enforcing: the seeded dead file fails.
         result = run_checker(self.root, "--area", "backend")
@@ -307,7 +300,7 @@ class DeadCodeRatchetTests(unittest.TestCase):
         scan = scan_agent(self.root)
 
         self.assertNotIn("desktop/macos/agent/src/runtime/localOnly.ts", scan.dead)
-        self.assertIn(DEAD_BY_AREA["agent"], scan.dead)
+        self.assertIn("desktop/macos/agent/src/runtime/dead.ts", scan.dead)
 
     def test_gitignored_flutter_entry_fails_closed(self) -> None:
         """Reachability is seeded from the entry, so an ignored entry must error."""

@@ -357,7 +357,7 @@ class ManifestContractTests(unittest.TestCase):
         run_checks.py calls returns the nightly to one-red-per-run reporting
         (39586610411 → 39610825548), so the wiring itself is pinned here.
         """
-        for name in ("repo-checks.yml", "mobile-app-checks.yml", "desktop-swift-ci.yml"):
+        for name in ("repo-checks.yml", "mobile-app-checks.yml"):
             workflow = (WORKFLOWS_DIR / name).read_text(encoding="utf-8")
             with self.subTest(workflow=name):
                 self.assertIn(
@@ -978,14 +978,9 @@ esac
             },
             "scripts/pre-push-singleflight": {"pr-preflight-contract-tests"},
             ".github/scripts/preflight_runner.py": {"pr-preflight-contract-tests"},
-            "desktop/macos/scripts/check-e2e-flow-coverage.py": {
-                "desktop-e2e-flow-coverage",
-                "pr-preflight-contract-tests",
-            },
             ".github/scripts/git_bash.py": {
                 "check-manifest-contract",
                 "desktop-release-process-guards",
-                "desktop-swiftlint-config",
             },
         }
         for path, expected in expected_by_path.items():

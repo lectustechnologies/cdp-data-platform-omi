@@ -198,8 +198,8 @@ def test_standalone_pusher_reconciles_non_secret_config_before_preflight():
 def test_rendered_dev_pusher_direct_bindings_match_source_contract(preflight: SimpleNamespace):
     deployment = preflight.rendered_pusher_deployment("dev")
     expected, literals, clear_historical_secret = preflight.dev_pusher_binding_contract()
-    swift = (SCRIPT.parents[2] / "desktop/macos/Desktop/Sources/PostHogManager.swift").read_text(encoding="utf-8")
-    public_token = re.search(r'apiKey = "(phc_[^"]+)"', swift)[1]
+    env_template = (SCRIPT.parents[2] / "backend/.env.dev.template").read_text(encoding="utf-8")
+    public_token = re.search(r"^PROACTIVITY_V2_POSTHOG_TOKEN=(phc_\S+)", env_template, re.MULTILINE)[1]
 
     assert preflight.direct_pusher_bindings(deployment) == expected
     assert {name: preflight.literal_pusher_values(deployment)[name] for name in literals} == literals
