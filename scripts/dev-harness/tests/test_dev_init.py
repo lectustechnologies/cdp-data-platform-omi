@@ -181,18 +181,14 @@ def test_dev_init_installs_hooks_in_a_main_checkout(tmp_path: Path) -> None:
     assert (repo / "backend/.env.local-dev").is_file(), result.stdout
 
 
-def test_dev_init_next_steps_cover_mobile_and_desktop(tmp_path: Path) -> None:
-    """The closing hint used to name only `make dev-desktop`, so anyone setting
-    up the harness for mobile/iOS testing against it (which needs `make
-    dev-up`, not the desktop app) was pointed at the wrong command.
-    """
+def test_dev_init_next_steps_cover_mobile(tmp_path: Path) -> None:
+    """Ensure dev-init directs users to `make dev-up`."""
     repo = _fixture_repo(tmp_path)
 
     result = _run_dev_init(repo)
 
     assert result.returncode == 0, result.stdout
     assert "make dev-up" in result.stdout, result.stdout
-    assert "make dev-desktop" in result.stdout, result.stdout
 
 
 def _write_logging_bootstrap_stub(directory: Path, name: str, log: Path, *, pinned_ok: bool) -> None:

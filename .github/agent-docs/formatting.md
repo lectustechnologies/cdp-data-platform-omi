@@ -21,13 +21,10 @@ environments) or when you are formatting files you have not staged.
 | Python (`backend/`) | `scripts/backend-python-format --write <files>` |
 | ARB (`app/lib/l10n/`) | `jq --indent 4 '.' <file> > tmp && mv tmp <file>` |
 | C/C++ (firmware) | `clang-format -i <files>` |
-| Swift (`desktop/macos/Desktop/`) | `desktop/macos/scripts/swift-format-wrapper.sh format -i <files>` |
 | Web (`web/`) | `npx prettier --write <files>` |
 
 ## Never format these
 
 - Generated Dart: files ending in `.gen.dart` or `.g.dart`.
-- Generated Swift: anything under `desktop/macos/Desktop/Sources/Generated/`, which is
-  excluded from the formatter's own scope.
 
 Regenerate these through their codegen step instead; see the component guide.

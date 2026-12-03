@@ -18,52 +18,6 @@ This repo already has an in-flight catalog migration — `.github/agent-docs/pla
 | `app/lib/pages/settings/widgets/plans_sheet.dart` plan titles/prices/features (~2043-2075, 1671-1697) | reads_live_no_update_needed | No — sourced live from backend availablePlans/planData |
 | `app/lib/utils/plan_pricing.dart` (whole file); `app/lib/pages/settings/usage_page.dart` (line 1030-1059) | reads_live_no_update_needed | No — discount badges and usage/quota figures derive from live monthly/yearly unit amounts and subscription response |
 
-## macOS desktop app (desktop/macos/)
-
-| Location | Kind | Needs update when prices/tiers change? |
-|---|---|---|
-| `desktop/macos/Desktop/Sources/MainWindow/QueryShell/QueryShellHome.swift` (line 198-206) | hardcoded_amount | Likely dead, but Yes if reachable — stale "$199/month Omi Pro" alert, plan name doesn't match any current tier |
-| `desktop/macos/Desktop/Sources/Providers/ChatProvider.swift` (line 3158,4555,5566) | hardcoded_amount | Yes — literal $50 free-tier spend cap duplicated at 3 call sites |
-| `...Settings/Components/SettingsContentView+BillingHelpers.swift:34` (comment) | hardcoded_amount | Yes (comment) — "Neo ($20) \| Operator ($49) \| Architect ($200)" |
-| `...BillingHelpers.swift:141-152` `planSubtitle` | feature_limit_number | Yes — fallback subtitle question counts, only shown when catalog omits `subtitle`. Now `static` for testability |
-| `...BillingHelpers.swift:195-206` `planDescription` | feature_limit_number | Yes — fallback descriptions; internal inconsistency (100 vs 200 for "unlimited") fixed in this PR. Now `static` for testability |
-| `...BillingHelpers.swift:243-269` `fallbackFeatures` | feature_limit_number | Yes — includes literal "~$400 of monthly AI compute" and question counts. Now `static` for testability |
-| `...Sections/SettingsContentView+AccountBilling.swift:342-345` | hardcoded_amount | Fixed in this PR — was a bare "$49/mo" literal, now reads `operatorDeprecationFallbackPrice`, a single named constant |
-| `...BillingHelpers.swift:182-193` `planEyebrow` | plan_name_or_tier_copy | Yes — fallback marketing eyebrow text per plan id. Now `static` for testability |
-| `...BillingHelpers.swift:288-324` `planCatalog(from:)` + `normalizedPlanId` (271-286) | plan_name_or_tier_copy | Yes — fallback title mapping/keyword matching for plan display names |
-| `...Sections/SettingsContentView+AccountBilling.swift:102-128` | other | Only if resurrected — dead/commented "Upgrade to Pro" card with stale marketing URL |
-| `desktop/macos/Desktop/Sources/Services/APIClient/APIClient+Settings.swift` (line 370) (comment) | hardcoded_amount | Yes (comment only) — "$400/mo" example for Architect |
-| `desktop/macos/Desktop/Sources/FloatingControlBar/FloatingBarUsageLimiter.swift` (line 15-27) `proactiveBudgetMultiplier` | config_value | Yes, if tiers/entitlements restructured — plan-tier-keyed multiplier constants |
-| `TrialBannerService.swift:88` | hardcoded_amount | Yes — "3-day premium trial" string doesn't interpolate from `trialDurationSeconds` |
-| `desktop/macos/Desktop/Sources/AppState/AppState+TrialPaywall.swift` (line 121-166) (#if DEBUG) | test_fixture | Yes, if kept accurate — debug-only trial mock, not shipped to release |
-| `desktop/macos/Desktop/Sources/MainWindow/SettingsSidebar.swift` (line 187-198) | plan_name_or_tier_copy | Yes — settings-search subtitles/keywords name "Operator"/"Architect"/"unlimited" |
-| `desktop/macos/Desktop/Sources/MainWindow/SettingsSidebar.swift` (line 200-204) | plan_name_or_tier_copy | Yes — referral search subtitle names "Operator" |
-| `desktop/macos/Desktop/Sources/MainWindow/Referrals/ReferralProgramView.swift` (line 64,69) | plan_name_or_tier_copy | Yes — referral header text hardcodes "Operator" and "one month" |
-| `desktop/macos/Desktop/Tests/SubscriptionPlanCatalogMergerTests.swift` (line 1-58) | test_fixture | No — arbitrary test doubles, not real prices |
-| `desktop/macos/Desktop/Tests/SubscriptionPlanPresentationTests.swift` (line 1-27) | test_fixture | No functionally, but coincidentally matches real Operator price — worth a glance |
-| `desktop/macos/Desktop/Tests/SubscriptionInfoDecoderTests.swift` (line 1-186) | test_fixture | Only the deprecation-message fixture needs to track the real fallback string |
-| `desktop/macos/Desktop/Tests/FloatingBarUsageLimiterTests.swift` (line 41-238) | test_fixture | Yes — quota fixtures (Architect $400 cap) should track real limits to stay meaningful |
-| `desktop/macos/Desktop/Sources/VADGateService.swift` (line 483) | config_value | Yes, if Deepgram's per-minute cost changes — unrelated to Omi plan pricing |
-| `...AccountBilling.swift:414,422-435,479-494` overage card | reads_live_no_update_needed | No — all figures from live `OverageInfoResponse` |
-| `desktop/macos/Desktop/Sources/Services/APIClient/APIClient+Settings.swift` (line 411-609) displayName/price types | reads_live_no_update_needed | No — price fields populated live; only plan renames/new IDs touch `displayName` |
-| `desktop/macos/Desktop/Sources/UsageLimitPopupView.swift` | reads_live_no_update_needed | No — generic copy, no numbers |
-| `desktop/macos/Desktop/Sources/FloatingControlBar/FloatingBarUsageLimiter.swift` (line 147-155) `limitDescription` | reads_live_no_update_needed | No — reads live server quota object |
-
-## Windows desktop app (desktop/windows/)
-
-| Location | Kind | Needs update when prices/tiers change? |
-|---|---|---|
-| `desktop/windows/src/renderer/src/lib/billing.ts` (line 362-399) `PLAN_FALLBACKS` | feature_limit_number | Yes — fallback eyebrow/subtitle/description/features; 100-vs-200 "unlimited" inconsistency fixed in this PR |
-| `.../components/settings/tabs/PlanUsageTab.tsx:228-230` | hardcoded_amount | Fixed in this PR — was a bare "$49/mo" literal, now reads `OPERATOR_DEPRECATION_FALLBACK_PRICE`, a single named constant |
-| `desktop/windows/src/renderer/src/lib/billing.test.ts` (line 54-68,167-176,252,358-372,546-547,568) | test_fixture | Yes — full mock catalog with plan titles/prices baked into assertions |
-| `desktop/windows/src/renderer/src/lib/chatQuotaGate.test.ts` (line 16,46,59,187) | test_fixture | Yes, if display names/quota model change |
-| `desktop/windows/src/renderer/src/lib/billingPlans.ts` (line 94-101) `PLAN_DISPLAY_NAMES` | plan_name_or_tier_copy | Yes — client-side authority for plan display names |
-| `desktop/windows/src/renderer/src/lib/billingPlans.ts` (line 20,80-86) alias/paid-ID sets | config_value | Yes, if plan IDs/aliases change |
-| `desktop/windows/src/renderer/src/lib/billing.ts` (line 314-320,434-437) `PLAN_ORDER`/`canPurchasePlan` | config_value | Yes — hardcoded display order and downgrade-block business rule |
-| `desktop/windows/src/renderer/src/lib/billing.ts` (line 68) `LEGACY_PLAN_TITLES` | plan_name_or_tier_copy | Only if the legacy-catalog canary titles themselves change |
-| `.../components/apps/AppDetailSheet.tsx:160,279,304` | other | No — marketplace app price is live, distinct pricing surface (not subscription plans) |
-| `billing.ts` fetch* functions + `PlanGrid`/`CurrentPlanCard`/`ChatUsageCard`/`OverageCard` render paths | reads_live_no_update_needed | No — plan titles, prices, usage, trial, overage all read live from backend |
-
 ## web/app/ (consumer web app) and web/admin/ (internal admin)
 
 | Location | Kind | Needs update when prices/tiers change? |

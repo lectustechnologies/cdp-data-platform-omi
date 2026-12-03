@@ -16,8 +16,7 @@ page, moving a surface between pages, or debugging an animation that looks stuck
 Removed rather than redirected, so do not re-add aliases for them:
 `/chat`, `/recaps`, `/my-apps`, `/persona`.
 
-The macOS app is the reference for this shape: chat has no rail row there
-either, and Home shows no stat counters. See `desktop/macos/Desktop/Sources/MainWindow/`.
+Chat has no rail row, and Home shows no stat counters.
 
 ## Page chrome
 

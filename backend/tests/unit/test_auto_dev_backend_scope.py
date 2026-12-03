@@ -146,7 +146,7 @@ def test_windows_bash_resolution_uses_the_active_git_installation(tmp_path: Path
     assert bash_executable(cwd=ROOT, platform_name='nt', git_exec_path=git_exec_path) == str(git_bash)
 
 
-@pytest.mark.parametrize('path', ('desktop/macos/README.md', '.github/workflows/backend-emulator-proofs.yml'))
+@pytest.mark.parametrize('path', ('docs/README.md', '.github/workflows/backend-emulator-proofs.yml'))
 def test_unrelated_change_exits_as_a_green_no_op(git_repo: Path, path: str) -> None:
     trigger_sha = _commit(git_repo, path)
 
@@ -168,14 +168,6 @@ def test_backend_source_or_deploy_input_change_proceeds(git_repo: Path, relative
     assert outputs == {'applies': 'true', 'workerd': 'false'}
 
 
-def test_workerd_only_change_does_not_deploy_the_backend(git_repo: Path) -> None:
-    workerd_sha = _commit(git_repo, 'backend-go/cmd/workerd/main.go')
-
-    outputs, _summary = _run_scope(git_repo, workerd_sha)
-
-    assert outputs == {'applies': 'false', 'workerd': 'true'}
-
-
 def test_relevant_sha_left_behind_by_a_later_merge_still_reaches_admission(git_repo: Path) -> None:
     """Scope must not strand a backend change that main has moved past.
 
@@ -187,7 +179,7 @@ def test_relevant_sha_left_behind_by_a_later_merge_still_reaches_admission(git_r
     deployed at all.
     """
     relevant_sha = _commit(git_repo, 'backend/main.py')
-    later_main_sha = _commit(git_repo, 'desktop/macos/README.md')
+    later_main_sha = _commit(git_repo, 'app/README.md')
 
     outputs, _summary = _run_scope(git_repo, relevant_sha, main_sha=later_main_sha)
 

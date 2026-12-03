@@ -91,11 +91,7 @@ BACKEND_UNIT_TEST_TRIGGERS = (
     ".github/actions/detect-changes/**/*",
     ".github/workflows/backend-checks.yml",
     ".github/workflows/backend-unit-tests.yml",
-    ".github/workflows/desktop-checks.yml",
-    ".github/workflows/desktop-swift-ci.yml",
     ".github/workflows/repo-checks.yml",
-    ".github/workflows/desktop_promote_beta.yml",
-    ".github/workflows/desktop_promote_prod.yml",
     ".github/workflows/gcp_backend*.yml",
     ".github/workflows/gcp_notifications_job.yml",
     "scripts/changed-files",
@@ -119,7 +115,6 @@ OPENAPI_CONTRACT_TRIGGERS = (
 RELEASE_GUARD_TRIGGERS = (
     ".github/scripts/check-release-process-guards.py",
     "scripts/run-release-process-guards.sh",
-    "backend/tests/unit/test_desktop_release_scripts.py",
 )
 
 DESKTOP_SWIFT_TRIGGERS = (

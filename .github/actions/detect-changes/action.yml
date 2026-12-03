@@ -28,8 +28,6 @@ outputs:
     value: ${{ steps.changed.outputs.has_backend_async_gate }}
   has_backend_isolation_gate:
     value: ${{ steps.changed.outputs.has_backend_isolation_gate }}
-  has_desktop_agent_runtime:
-    value: ${{ steps.changed.outputs.has_desktop_agent_runtime }}
   has_app_codegen:
     value: ${{ steps.changed.outputs.has_app_codegen }}
   has_app_l10n:
@@ -46,8 +44,6 @@ outputs:
     value: ${{ steps.changed.outputs.has_app_ios_compile }}
   has_app_dart:
     value: ${{ steps.changed.outputs.has_app_dart }}
-  has_desktop_auth_session_ratchet:
-    value: ${{ steps.changed.outputs.has_desktop_auth_session_ratchet }}
   has_format:
     value: ${{ steps.changed.outputs.has_format }}
   has_flutter_generated:
@@ -92,8 +88,7 @@ runs:
         has_backend_runtime_env=$(echo "$FILES" | grep -qE '^backend/deploy/(runtime_env\.yaml|runtime_env/.*|compose_runtime_env\.py|_generate_runtime_env_sources\.py)$|^backend/charts/backend-listen/.*_values\.yaml$|^backend/scripts/(runtime_env_validation/.*|render_backend_runtime_env|render_gke_backend_config|validate-backend-runtime-env|preflight-cloud-run-deploy|repair_cloud_run_traffic|deploy_status_report|pre-deploy-check)\.(py|sh)$|^backend/tests/unit/test_(backend_runtime_env_validator|render_gke_backend_config|preflight_cloud_run_deploy|repair_cloud_run_traffic|deploy_status_report)\.py$|^backend/tests/fixtures/deploy_status/|^backend/docs/runbooks/prod_hotfix_runbook\.mdx$|^docs/docs\.json$|^\.github/workflows/gcp_backend.*\.ya?ml$|^\.github/actions/(sync-backfill-lifecycle|deploy-backend-stack)/|^\.github/workflows/(repo-checks|backend-checks)\.yml$|^\.github/scripts/(check_backend_deploy_source_admission|test_check_backend_deploy_source_admission)\.py$|^backend/config/(__init__|firestore_read_levers|live_stt_gpu_fleet|memory_rollout|object_lake|plan_catalog|plan_catalog_generated|prerecorded_stt|rate_card|rate_card_versions|refactor_modes|refactor_switches|rollout_cohorts|stt_provider_policy)\.py$|^backend/config/policy/(__init__|batch|kill_switches|parts|stages)\.py$|^backend/deploy/(generate_read_lever_manifest)\.py$|^backend/scripts/(__init__|attach_cloud_run_gmp_sidecar|check_backend_deploy_source_admission|check_mcp_oauth_deploy_contract|cloud_run_scope|cloud_run_traffic_snapshot|firestore_workflow_policy|runtime_env_canary_ops|runtime_env_capability_contracts|runtime_env_compat|runtime_env_durable_dispatch_contracts|runtime_env_memory_contract|runtime_env_parakeet_contract|sync_backfill_routing|test_check_backend_deploy_source_admission|validate_forward_audio_lifecycle|validate_frame_request_bucket_contract|validate_object_lake_bucket_contract|validate_storage_lifecycle|verify_backend_release_vector|verify_k8s_secret_keys|verify_pusher_cohost_env_diff)\.py$|^backend/tests/unit/(test_check_cloud_run_env_drift|test_cloud_run_forbidden_env_deploy|test_cloud_run_traffic_snapshot|test_mcp_oauth_deploy_contract|test_render_backend_runtime_env|test_verify_backend_release_vector)\.py$|^backend/utils/(__init__|pusher_storage_budget|staging_fence)\.py$|^\.github/actions/detect-changes/' && echo true || echo false)
         has_backend_async_gate=$(echo "$FILES" | grep -qE '^backend/.*\.py$|^\.github/workflows/(repo-checks|backend-checks)\.yml$|^\.github/actions/detect-changes/' && echo true || echo false)
         has_backend_isolation_gate=$(echo "$FILES" | grep -qE '^backend/.*\.py$|^backend/tests/\.(import_time_side_effects_legacy|module_stub_legacy_allowlist)$|^\.github/workflows/(repo-checks|backend-checks)\.yml$|^\.github/actions/detect-changes/' && echo true || echo false)
-        has_backend_workflow_contracts=$(echo "$FILES" | grep -qE '^\.gitignore$|^backend/testing/workflow_contracts\.json$|^backend/scripts/(check_workflow_contracts|select_backend_unit_tests)\.py$|^scripts/(changed-files|install-git-hooks\.sh|pre-push|pre-push-singleflight)$|^\.github/workflows/(backend-checks|backend-unit-tests|desktop-checks|desktop-swift-ci|repo-checks)\.yml$|^\.github/actions/detect-changes/' && echo true || echo false)
-        has_desktop_auth_session_ratchet=$(echo "$FILES" | grep -qE '^desktop/macos/Desktop/Sources/(APIClient|AuthService|AuthSessionCoordinator|DesktopKeychainStore|OmiApp)\.swift$|^desktop/macos/Desktop/Sources/Auth/.*\.swift$|^desktop/macos/scripts/smoke-signed-desktop-artifact\.sh$|^codemagic\.yaml$|^\.github/scripts/check_desktop_auth_session\.py$|^\.github/workflows/(repo-checks|desktop-checks)\.yml$|^\.github/actions/detect-changes/' && echo true || echo false)
+        has_backend_workflow_contracts=$(echo "$FILES" | grep -qE '^\.gitignore$|^backend/testing/workflow_contracts\.json$|^backend/scripts/(check_workflow_contracts|select_backend_unit_tests)\.py$|^scripts/(changed-files|install-git-hooks\.sh|pre-push|pre-push-singleflight)$|^\.github/workflows/(backend-checks|backend-unit-tests|repo-checks)\.yml$|^\.github/actions/detect-changes/' && echo true || echo false)
 
         IMPACT_FILES=$(mktemp)
         printf '%s\n' "$FILES" > "$IMPACT_FILES"
@@ -117,7 +112,6 @@ runs:
           echo "has_backend_async_gate=$has_backend_async_gate"
           echo "has_backend_isolation_gate=$has_backend_isolation_gate"
           echo "has_backend_workflow_contracts=$has_backend_workflow_contracts"
-          echo "has_desktop_auth_session_ratchet=$has_desktop_auth_session_ratchet"
         } >> "$GITHUB_OUTPUT"
 
         if [ "$has_dart" = "true" ] || [ "$has_python" = "true" ] || [ "$has_arb" = "true" ] || [ "$has_firmware" = "true" ]; then

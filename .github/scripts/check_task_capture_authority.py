@@ -33,15 +33,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 CAPTURE_POLICY = ROOT / "backend/utils/task_intelligence/capture_policy.py"
 CONVERSATION_CAPTURE = ROOT / "backend/utils/task_intelligence/conversation_capture.py"
-SCREEN_ADAPTER = ROOT / "desktop/macos/Desktop/Sources/ProactiveAssistants/Assistants/TaskExtraction/ScreenCandidateAdapter.swift"
 SOURCES_MANIFEST = ROOT / "backend/config/task_intelligence_sources_v1.json"
 
 # Matches the construction, not the word: the files legitimately name these
 # outcomes in comments explaining why they no longer exist.
 FORBIDDEN_PY_OUTCOME = re.compile(r"""CapturePolicyResult\(\s*['"](auto_accept_silent|create_direct)['"]""")
-FORBIDDEN_SWIFT_OUTCOME = re.compile(r"return\s+\.(autoAcceptSilent|createDirect)\b")
 ACCEPT_CALL = re.compile(r"candidate_service\.accept_candidate\s*\(")
-SWIFT_ACCEPT_DECL = re.compile(r"^\s*func\s+accept\s*\(", re.MULTILINE)
 CAPTURE_POLICY_CLASS = "shared_capture_policy"
 CREATE_SYMBOLS = ("action_items_db.create_action_item", "action_items_db.create_action_items_batch")
 
@@ -51,18 +48,6 @@ def _read(path: Path, failures: list[str]) -> str:
         failures.append(f"missing required source: {path.relative_to(ROOT)}")
         return ""
     return path.read_text(encoding="utf-8")
-
-
-def _client_protocol_body(text: str) -> str:
-    """Return the CanonicalScreenCandidateClient protocol body, or '' when absent."""
-    match = re.search(r"protocol\s+CanonicalScreenCandidateClient[^{]*\{", text)
-    if not match:
-        return ""
-    depth, i = 1, match.end()
-    while i < len(text) and depth:
-        depth += (text[i] == "{") - (text[i] == "}")
-        i += 1
-    return text[match.end() : i - 1]
 
 
 def main() -> int:
@@ -80,18 +65,6 @@ def main() -> int:
         failures.append(
             "conversation_capture.py calls accept_candidate. INV-TASK-2: extraction proposes; "
             "only an explicit user gesture accepts."
-        )
-
-    swift = _read(SCREEN_ADAPTER, failures)
-    for hit in FORBIDDEN_SWIFT_OUTCOME.finditer(swift):
-        failures.append(
-            f"ScreenCandidateAdapter returns .{hit.group(1)}. INV-TASK-2: the screen policy must "
-            f"stay in parity with the backend and may not create a task."
-        )
-    if SWIFT_ACCEPT_DECL.search(_client_protocol_body(swift)):
-        failures.append(
-            "CanonicalScreenCandidateClient declares accept(). INV-TASK-2: the capture pipeline "
-            "must have no acceptance path."
         )
 
     manifest_text = _read(SOURCES_MANIFEST, failures)

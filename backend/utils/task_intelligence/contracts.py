@@ -32,7 +32,6 @@ REQUIRED_CONTRACT_DOMAINS = {
 }
 REQUIRED_SOURCE_IDS = {
     'mobile_manual',
-    'desktop_manual',
     'chat_voice_tools',
     'mcp_tools',
     'developer_api',
@@ -247,7 +246,6 @@ def discover_backend_writer_anchors(*, repository_root: Path = REPOSITORY_ROOT) 
                 discovered.update(_python_writer_anchors(path, repository_root=repository_root))
 
     for relative_root, suffix in (
-        ('desktop/macos/Desktop/Sources', '*.swift'),
         ('app/lib', '*.dart'),
     ):
         root = repository_root / relative_root

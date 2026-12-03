@@ -72,40 +72,6 @@ jobs:
     with:
       nightly_main_sha: ${{ needs.source.outputs.main_sha }}
 
-  backend-go-checks:
-    needs: source
-    uses: ./.github/workflows/backend-go-checks.yml
-    with:
-      nightly_main_sha: ${{ needs.source.outputs.main_sha }}
-
-  desktop-backend-contracts:
-    needs: source
-    uses: ./.github/workflows/desktop-backend-contracts.yml
-    with:
-      nightly_main_sha: ${{ needs.source.outputs.main_sha }}
-
-  desktop-checks:
-    needs: source
-    uses: ./.github/workflows/desktop-checks.yml
-    with:
-      nightly_main_sha: ${{ needs.source.outputs.main_sha }}
-
-  desktop-swift-ci:
-    needs: source
-    uses: ./.github/workflows/desktop-swift-ci.yml
-    with:
-      nightly_main_sha: ${{ needs.source.outputs.main_sha }}
-    permissions:
-      contents: read
-      actions: read
-      issues: write
-
-  desktop-windows-ci:
-    needs: source
-    uses: ./.github/workflows/desktop-windows-ci.yml
-    with:
-      nightly_main_sha: ${{ needs.source.outputs.main_sha }}
-
   mobile-app-checks:
     needs: source
     uses: ./.github/workflows/mobile-app-checks.yml
@@ -205,13 +171,8 @@ jobs:
       - backend-checks
       - backend-edge
       - backend-emulator-proofs
-      - backend-go-checks
       - backend-hermetic-e2e
       - backend-unit-tests
-      - desktop-backend-contracts
-      - desktop-checks
-      - desktop-swift-ci
-      - desktop-windows-ci
       - mobile-app-checks
       - openapi-contract
       - opentofu-development-wif-pilot-validate

@@ -10,9 +10,5 @@
     "desktop/macos/Desktop/Sources/FloatingControlBar/RealtimeHubController+SessionDelegate.swift",
     "desktop/macos/agent/src/runtime/omi-tool-manifest.ts"
   ],
-  "status": "open",
-  "canonical_prevention_artifact": [
-    "desktop/macos/Desktop/Sources/FloatingControlBar/LegacyReplyTokenSanitizer.swift",
-    "desktop/macos/Desktop/Tests/LegacyReplyTokenSanitizerTests.swift"
-  ]
+  "status": "open"
 }

@@ -703,8 +703,9 @@ def with_cloud_run_oauth_secrets(payload: str) -> str:
     )
     # These gateway/secret fixtures still need the dedicated public v2 binding.
     token_match = re.search(
-        r'apiKey = "(phc_[^"]+)"',
-        (ROOT.parent / 'desktop/macos/Desktop/Sources/PostHogManager.swift').read_text(),
+        r'^PROACTIVITY_V2_POSTHOG_TOKEN=(phc_\S+)',
+        (ROOT / '.env.dev.template').read_text(encoding='utf-8'),
+        re.MULTILINE,
     )
     assert token_match is not None
     public_token = token_match[1]

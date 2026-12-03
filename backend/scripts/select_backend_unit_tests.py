@@ -493,7 +493,7 @@ AREA_TESTS = (
             'backend/routers/csat.py',
         ),
         (),
-        ('tests/unit/test_csat.py', 'tests/unit/test_desktop_rest_inventory.py'),
+        ('tests/unit/test_csat.py',),
     ),
     (
         ('backend/llm_gateway/',),

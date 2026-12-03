@@ -68,69 +68,11 @@
       ]
     },
     {
-      "id": "desktop_manual",
-      "policy_class": "direct_command",
-      "owner_paths": [
-        "desktop/macos/Desktop/Sources/Stores/TasksStore.swift",
-        "desktop/macos/Desktop/Sources/Stores/UnsyncedTaskCreateProjection.swift",
-        "desktop/macos/Desktop/Sources/MainWindow/Pages/ConversationDetailSections.swift",
-        "desktop/macos/Desktop/Sources/Automation/DesktopAutomationActivationActions.swift",
-        "desktop/macos/Desktop/Sources/APIClient.swift",
-        "desktop/macos/Desktop/Sources/MainWindow/Pages/TasksPage.swift",
-        "desktop/macos/Desktop/Sources/Onboarding/OnboardingPagedIntroCoordinator.swift",
-        "desktop/macos/Desktop/Sources/Onboarding/SecondBrain/SBOnboardingModel.swift",
-        "desktop/macos/Desktop/Sources/FloatingControlBar/NotchMomentsCoordinator.swift",
-        "desktop/macos/Desktop/Sources/ProactiveAssistants/ContextReminders/ContextReminderCoordinator.swift",
-        "desktop/macos/Desktop/Sources/SiriIntegration/SiriIndexHooks.swift",
-        "desktop/macos/Desktop/Sources/SiriIntegration/SiriIntentService.swift",
-        "desktop/macos/Desktop/Sources/SiriIntegration/SiriIntents.swift"
-      ],
-      "test_adapter": "direct_command_contract",
-      "writer_anchors": [
-        {
-          "path": "desktop/macos/Desktop/Sources/Stores/UnsyncedTaskCreateProjection.swift",
-          "symbol": "client.createActionItem",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/ProactiveAssistants/ContextReminders/ContextReminderCoordinator.swift",
-          "symbol": "client.createActionItem",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/ProactiveAssistants/ContextReminders/ContextReminderCoordinator.swift",
-          "symbol": "client.updateActionItem",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/SiriIntegration/SiriIndexHooks.swift",
-          "symbol": "client.deleteTask",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/SiriIntegration/SiriIntentService.swift",
-          "symbol": "client.createActionItem",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/SiriIntegration/SiriIntentService.swift",
-          "symbol": "client.updateActionItem",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/SiriIntegration/SiriIntents.swift",
-          "symbol": "client.createTask",
-          "discover": true
-        }
-      ]
-    },
-    {
       "id": "chat_voice_tools",
       "policy_class": "direct_command",
       "owner_paths": [
         "backend/utils/retrieval/tool_services/action_items.py",
-        "backend/utils/retrieval/tools/action_item_tools.py",
-        "desktop/macos/Desktop/Sources/Providers/ChatToolExecutor.swift"
+        "backend/utils/retrieval/tools/action_item_tools.py"
       ],
       "test_adapter": "direct_command_contract",
       "writer_anchors": [
@@ -293,28 +235,10 @@
       ]
     },
     {
-      "id": "desktop_screen_extraction",
-      "policy_class": "shared_capture_policy",
-      "owner_paths": [
-        "desktop/macos/Desktop/Sources/ProactiveAssistants/Assistants/TaskExtraction/TaskAssistant.swift"
-      ],
-      "test_adapter": "screen_capture_v2",
-      "writer_anchors": []
-    },
-    {
       "id": "sharing_imports",
       "policy_class": "direct_command",
       "owner_paths": [
         "backend/routers/action_items.py"
-      ],
-      "test_adapter": "direct_command_contract",
-      "writer_anchors": []
-    },
-    {
-      "id": "recurrence",
-      "policy_class": "direct_command",
-      "owner_paths": [
-        "desktop/macos/Desktop/Sources/Stores/TasksStore.swift"
       ],
       "test_adapter": "direct_command_contract",
       "writer_anchors": []
@@ -326,10 +250,7 @@
         "backend/routers/task_integrations.py",
         "backend/utils/task_sync.py",
         "app/lib/providers/task_integration_provider.dart",
-        "app/lib/services/integrations/automatic_apple_reminders_export.dart",
-        "desktop/macos/Desktop/Sources/CalendarReaderService.swift",
-        "desktop/macos/Desktop/Sources/GmailReaderService.swift",
-        "desktop/macos/Desktop/Sources/MemoryExportExecutor.swift"
+        "app/lib/services/integrations/automatic_apple_reminders_export.dart"
       ],
       "test_adapter": "direct_command_contract",
       "writer_anchors": [
@@ -349,9 +270,7 @@
       "id": "goal_manual_api",
       "policy_class": "direct_command",
       "owner_paths": [
-        "backend/routers/goals.py",
-        "desktop/macos/Desktop/Sources/DesktopAutomationBridge.swift",
-        "desktop/macos/Desktop/Sources/MainWindow/Dashboard/DashboardViewModel.swift"
+        "backend/routers/goals.py"
       ],
       "test_adapter": "direct_command_contract",
       "writer_anchors": [
@@ -374,31 +293,6 @@
           "path": "backend/routers/goals.py",
           "symbol": "goals_db.update_goal_progress",
           "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/DesktopAutomationBridge.swift",
-          "symbol": "client.createGoal",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/MainWindow/Dashboard/DashboardViewModel.swift",
-          "symbol": "client.createGoal",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/MainWindow/Dashboard/DashboardViewModel.swift",
-          "symbol": "client.deleteGoal",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/MainWindow/Dashboard/DashboardViewModel.swift",
-          "symbol": "client.updateGoal",
-          "discover": true
-        },
-        {
-          "path": "desktop/macos/Desktop/Sources/MainWindow/Dashboard/DashboardViewModel.swift",
-          "symbol": "client.updateGoalProgress",
-          "discover": true
         }
       ]
     },
@@ -406,8 +300,7 @@
       "id": "goal_ai_progress",
       "policy_class": "shared_capture_policy",
       "owner_paths": [
-        "backend/utils/llm/goals.py",
-        "desktop/macos/Desktop/Sources/ProactiveAssistants/Assistants/Goals/GoalsAIService.swift"
+        "backend/utils/llm/goals.py"
       ],
       "test_adapter": "transcript_capture_v2",
       "writer_anchors": [
@@ -422,8 +315,7 @@
       "id": "legacy_staged_promotion",
       "policy_class": "compatibility_migration",
       "owner_paths": [
-        "backend/database/staged_tasks.py",
-        "desktop/macos/Desktop/Sources/ProactiveAssistants/Assistants/TaskExtraction/TaskPromotionService.swift"
+        "backend/database/staged_tasks.py"
       ],
       "test_adapter": "legacy_reconciliation_contract",
       "writer_anchors": [
@@ -449,8 +341,7 @@
         "backend/utils/task_intelligence/candidate_service.py",
         "backend/utils/task_intelligence/candidate_integration_sweeper.py",
         "backend/utils/task_intelligence/summary_tasks.py",
-        "backend/database/summary_task_links.py",
-        "desktop/macos/Desktop/Sources/MainWindow/Conversations/ConversationSummaryTaskPromoter.swift"
+        "backend/database/summary_task_links.py"
       ],
       "test_adapter": "direct_command_contract",
       "writer_anchors": [

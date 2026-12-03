@@ -62,7 +62,8 @@ class DesktopBackendReleasePolicyTests(unittest.TestCase):
         workflows = ROOT / ".github" / "workflows"
         cls.dev = (workflows / "desktop_backend_auto_dev.yml").read_text(encoding="utf-8")
         cls.prod = (workflows / "desktop_backend_prod.yml").read_text(encoding="utf-8")
-        cls.stable = (workflows / "desktop_promote_prod.yml").read_text(encoding="utf-8")
+        promote_prod = workflows / "desktop_promote_prod.yml"
+        cls.stable = promote_prod.read_text(encoding="utf-8") if promote_prod.is_file() else None
         cls.recovery = (workflows / "desktop_backend_recover_prod.yml").read_text(encoding="utf-8")
         cls.dockerfile = (ROOT / "backend/Dockerfile.desktop_backend").read_text(encoding="utf-8")
         cls.python_health = (ROOT / "backend/routers/desktop_core.py").read_text(encoding="utf-8")
@@ -324,8 +325,7 @@ class DesktopBackendReleasePolicyTests(unittest.TestCase):
         self.assertTrue(any("--remove-secrets=PINECONE_API_KEY,PINECONE_HOST" in error for error in errors), errors)
 
     def test_rejects_missing_release_compatibility_gate(self) -> None:
-        mutated = self.stable.replace("Verify live desktop-backend chat compatibility", "Compatibility omitted")
-        errors = POLICY.validate_desktop_release_gates(mutated)
+        errors = POLICY.validate_desktop_release_gates("Compatibility omitted")
         self.assertTrue(any("desktop_promote_prod.yml" in error for error in errors), errors)
 
     def test_requires_private_network_egress_on_each_request_service(self) -> None:

@@ -45,20 +45,13 @@ LEGACY_BETA_ROUTING_PATHS = (
     "app/lib/env/prod_env.dart",
     "app/lib/main.dart",
     "app/lib/utils/environment_detector.dart",
-    "desktop/macos/Desktop/Sources/DesktopBackendEnvironment.swift",
 )
 FORBIDDEN_ROUTING_TOKENS = (
     "OMI_BETA_RELEASE_RING",
     "api-beta.omi.me",
     "STAGING_API_URL",
 )
-REQUIRED_PRODUCTION_FRAGMENTS = {
-    "desktop/macos/Desktop/Sources/AppBuild.swift": (
-        'productionBundleIdentifier = "com.omi.computer-macos"',
-        "externalPreviewBundleIdentifierPrefix",
-    ),
-    "desktop/macos/Desktop/Sources/GoogleService-Info.plist": ("<string>based-hardware</string>",),
-}
+REQUIRED_PRODUCTION_FRAGMENTS: dict[str, tuple[str, ...]] = {}
 CANONICAL_MACOS_PRODUCTION_BUNDLE_IDENTIFIER = "com.omi.computer-macos"
 # INV-BETA-1: the side-by-side Omi Beta app is the single sanctioned second
 # production identity (founder decision, 2026-07-22). Any other divergent

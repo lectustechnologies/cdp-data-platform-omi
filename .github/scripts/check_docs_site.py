@@ -128,7 +128,7 @@ def main() -> int:
             path = DOCS / (page + ext)
             if not path.is_file():
                 continue
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             for match in LINK_ATTR.findall(text) + LINK_MD.findall(text):
                 target = match.rstrip("/")
                 if target.startswith("/images") or any(target.startswith(f"/{d}") for d in NON_PAGE_DIRS):

@@ -616,11 +616,7 @@ check_backend_unit_tests_if_needed() {
     '.github/actions/detect-changes/**/*' \
     '.github/workflows/backend-checks.yml' \
     '.github/workflows/backend-unit-tests.yml' \
-    '.github/workflows/desktop-checks.yml' \
-    '.github/workflows/desktop-swift-ci.yml' \
     '.github/workflows/repo-checks.yml' \
-    '.github/workflows/desktop_promote_beta.yml' \
-    '.github/workflows/desktop_promote_prod.yml' \
     '.github/workflows/gcp_backend*.yml' \
     '.github/workflows/gcp_notifications_job.yml' \
     'scripts/changed-files' \
@@ -741,24 +737,17 @@ check_openapi_contract_if_needed() {
 
   "$BACKEND_PYTHON" backend/scripts/generate_dart_models.py --all --check
   "$BACKEND_PYTHON" backend/scripts/generate_ts_openapi_types.py --check
-  "$BACKEND_PYTHON" backend/scripts/generate_swift_openapi_types.py --check
 }
 
 check_release_process_guards_if_needed() {
   if ! changed_matches \
     '.github/scripts/check-release-process-guards.py' \
-    'scripts/run-release-process-guards.sh' \
-    'backend/tests/unit/test_desktop_release_scripts.py'
+    'scripts/run-release-process-guards.sh'
   then
     return
   fi
 
   bash scripts/run-release-process-guards.sh
-  printf '%s\n' 'tests/unit/test_desktop_release_scripts.py' > "$RELEASE_GUARD_TESTS"
-  (
-    cd backend
-    BACKEND_UNIT_TEST_FILE_LIST="$RELEASE_GUARD_TESTS" PYTHON="$BACKEND_PYTHON" bash test.sh
-  )
 }
 
 check_workflows_if_needed() {

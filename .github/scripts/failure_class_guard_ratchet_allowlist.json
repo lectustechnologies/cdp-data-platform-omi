@@ -6,6 +6,41 @@
       "id": "FC-episode-membership-waits-for-enrichment",
       "declarations_at_baseline": 4,
       "reason": "SCA-5535 PR4b deleted the Episodes engine and its only guard (test_episodes_service.py); no episode membership exists for a guard to cover, and PR6 marked the class dormant. The ratchet counts declarations regardless of status, so remove this entry once its declarations age out of the 90-day window."
+    },
+    {
+      "id": "FC-automatic-silent-mic-terminal-stop",
+      "declarations_at_baseline": 3,
+      "reason": "Desktop-only failure class whose canonical_prevention_artifact files lived under deleted desktop/macos/; grandfathered until declarations age out of the 90-day window."
+    },
+    {
+      "id": "FC-decoded-outcome-discarded-before-canonical-record",
+      "declarations_at_baseline": 6,
+      "reason": "Desktop-only failure class whose canonical_prevention_artifact files lived under deleted desktop/macos/; grandfathered until declarations age out of the 90-day window."
+    },
+    {
+      "id": "FC-gate-timeout-below-cold-cost",
+      "declarations_at_baseline": 10,
+      "reason": "Desktop-only failure class whose canonical_prevention_artifact files lived under deleted desktop/macos/; grandfathered until declarations age out of the 90-day window."
+    },
+    {
+      "id": "FC-high-water-cursor-skips-unready-row",
+      "declarations_at_baseline": 3,
+      "reason": "Desktop-only failure class whose canonical_prevention_artifact files lived under deleted desktop/macos/; grandfathered until declarations age out of the 90-day window."
+    },
+    {
+      "id": "FC-platform-grant-record-as-live-capability",
+      "declarations_at_baseline": 3,
+      "reason": "Desktop-only failure class whose canonical_prevention_artifact files lived under deleted desktop/macos/; grandfathered until declarations age out of the 90-day window."
+    },
+    {
+      "id": "FC-transparent-top-level-window-occlusion",
+      "declarations_at_baseline": 4,
+      "reason": "Desktop-only failure class whose canonical_prevention_artifact files lived under deleted desktop/macos/; grandfathered until declarations age out of the 90-day window."
+    },
+    {
+      "id": "FC-typed-failure-collapsed-to-generic",
+      "declarations_at_baseline": 14,
+      "reason": "Desktop-only failure class whose canonical_prevention_artifact files lived under deleted desktop/macos/; grandfathered until declarations age out of the 90-day window."
     }
   ]
 }

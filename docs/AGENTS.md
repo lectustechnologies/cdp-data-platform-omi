@@ -11,8 +11,7 @@ not a secrecy control.
 Developer platform (apps, API, MCP, CLI, SDKs), hardware and DIY, how Omi works,
 contribution setup, and developer-platform reference. Nothing else. Do not dump
 a design note, runbook, invariant, flag table, or agent-only rule here — put it
-next to the owning code (`backend/docs/`, `desktop/macos/docs/`,
-`.github/agent-docs/`) and link it.
+next to the owning code (`backend/docs/`, `.github/agent-docs/`) and link it.
 
 ## Style
 
