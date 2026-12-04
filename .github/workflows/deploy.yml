@@ -1,0 +1,535 @@
+name: Deploy Backend & Web App to EC2
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+      - develop
+      - development
+      - 'feature/omi-branch-comparison-script'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target deployment environment (defaults to branch mapping)
+        required: false
+        type: choice
+        options:
+          - dev
+          - staging
+          - prod
+
+concurrency:
+  group: deploy-ec2-app-${{ github.event.inputs.environment || (github.ref == 'refs/heads/main' && 'prod') || (github.ref == 'refs/heads/staging' && 'staging') || 'dev' }}
+  cancel-in-progress: false
+
+env:
+  # Abort stalled git HTTP transfers so actions/checkout retries cleanly (#22890).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  deploy:
+    name: Deploy Backend & Web App to EC2
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      DEPLOY_ENV: ${{ github.event.inputs.environment || (github.ref == 'refs/heads/main' && 'prod') || (github.ref == 'refs/heads/staging' && 'staging') || 'dev' }}
+      EC2_HOST: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.EC2_PROD_HOST || secrets.EC2_HOST) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.EC2_STAGING_HOST || secrets.EC2_HOST) || secrets.EC2_DEV_HOST || secrets.EC2_HOST }}
+      EC2_USER: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.EC2_PROD_USER || secrets.EC2_USER) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.EC2_STAGING_USER || secrets.EC2_USER) || secrets.EC2_DEV_USER || secrets.EC2_USER }}
+      DEPLOY_DIR: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.EC2_PROD_DEPLOY_DIR || secrets.EC2_TARGET_DIR) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.EC2_STAGING_DEPLOY_DIR || secrets.EC2_TARGET_DIR) || secrets.EC2_DEV_DEPLOY_DIR || secrets.EC2_TARGET_DIR }}
+      EC2_KEY: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.EC2_PROD_KEY || secrets.EC2_SSH_KEY || secrets.EC2_KEY) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.EC2_STAGING_KEY || secrets.EC2_SSH_KEY || secrets.EC2_KEY) || secrets.EC2_DEV_KEY || secrets.EC2_SSH_KEY || secrets.EC2_KEY }}
+      BACKEND_ENV_CONTENT: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.BACKEND_PROD_ENV || secrets.BACKEND_ENV) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.BACKEND_STAGING_ENV || secrets.BACKEND_ENV) || secrets.BACKEND_DEV_ENV || secrets.BACKEND_ENV }}
+      WEB_ENV_CONTENT: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.WEB_PROD_ENV || secrets.WEB_ENV) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.WEB_STAGING_ENV || secrets.WEB_ENV) || secrets.WEB_DEV_ENV || secrets.WEB_ENV }}
+      BACKEND_PORT: ${{ vars.EC2_BACKEND_PORT || '8000' }}
+      WEB_PORT: ${{ vars.EC2_WEB_PORT || '3000' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Resolve and validate SSH targets
+        id: target
+        run: |
+          set -euo pipefail
+          if [ -z "${EC2_HOST:-}" ]; then
+            echo "::error::Missing EC2_HOST (set EC2_HOST or EC2_<ENV>_HOST in repository secrets)."
+            exit 1
+          fi
+          if [ -z "${EC2_KEY:-}" ]; then
+            echo "::error::Missing EC2_KEY (set EC2_KEY, EC2_SSH_KEY, or EC2_<ENV>_KEY in repository secrets)."
+            exit 1
+          fi
+          RESOLVED_USER="${EC2_USER:-ec2-user}"
+          RESOLVED_DIR="${DEPLOY_DIR:-/home/${RESOLVED_USER}/cdp-data-platform-omi}"
+          echo "user=${RESOLVED_USER}" >> "$GITHUB_OUTPUT"
+          echo "dir=${RESOLVED_DIR}" >> "$GITHUB_OUTPUT"
+          echo "Deploying ${DEPLOY_ENV} to ${RESOLVED_USER}@${EC2_HOST}:${RESOLVED_DIR} (backend:${BACKEND_PORT}, web:${WEB_PORT})"
+
+      - name: Package backend and web build bundle
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/ec2-deploy-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/src"
+
+          git archive --format=tar HEAD \
+            backend \
+            web/app \
+            web/packages/note-shared \
+            .github/scripts/desktop_release_manifest.py | tar -x -C "$STAGE/src"
+
+          cat <<'REMOTE_EOF' > "$STAGE/deploy-remote.sh"
+          #!/usr/bin/env bash
+          set -euo pipefail
+
+          DEPLOY_DIR="$1"
+          DEPLOY_ENV="$2"
+          EC2_HOST="$3"
+          BACKEND_PORT="$4"
+          WEB_PORT="$5"
+
+          mkdir -p "$DEPLOY_DIR"
+          cd "$DEPLOY_DIR"
+
+          # 1. Ensure Docker & Compose v2 are installed and running (Amazon Linux 2023 or Ubuntu/Debian).
+          if ! command -v docker >/dev/null 2>&1; then
+            if command -v dnf >/dev/null 2>&1; then
+              sudo dnf install -y docker
+            elif command -v apt-get >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update -y
+              sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y docker.io
+            else
+              echo "Docker not installed and no supported package manager (dnf/apt-get) found." >&2
+              exit 1
+            fi
+          fi
+          sudo systemctl enable --now docker >/dev/null 2>&1 || true
+
+          DOCKER="docker"
+          if ! $DOCKER info >/dev/null 2>&1; then
+            DOCKER="sudo docker"
+            $DOCKER info >/dev/null 2>&1
+          fi
+
+          if ! $DOCKER compose version >/dev/null 2>&1; then
+            if command -v dnf >/dev/null 2>&1; then
+              sudo dnf install -y docker-compose-plugin || true
+            fi
+            if ! $DOCKER compose version >/dev/null 2>&1; then
+              ARCH_DL="$(uname -m)"
+              case "$ARCH_DL" in
+                x86_64|amd64) COMPOSE_ARCH="x86_64" ;;
+                aarch64|arm64) COMPOSE_ARCH="aarch64" ;;
+                *) echo "Unsupported architecture: $ARCH_DL" >&2; exit 1 ;;
+              esac
+              sudo mkdir -p /usr/local/lib/docker/cli-plugins
+              sudo curl -fsSL "https://github.com/docker/compose/releases/download/v2.32.4/docker-compose-linux-${COMPOSE_ARCH}" \
+                -o /usr/local/lib/docker/cli-plugins/docker-compose
+              sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+            fi
+          fi
+
+          # 2. Ensure swap exists on small EC2 instances (< 3 GiB RAM) to prevent build OOMs.
+          MEM_MB="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
+          if [ "$MEM_MB" -lt 3072 ] && [ ! -f /swapfile ] && [ "$(swapon --show | wc -l)" -le 1 ]; then
+            echo "Adding 2G /swapfile for Docker builds on ${MEM_MB}MB host..."
+            sudo fallocate -l 2G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile >/dev/null
+            sudo swapon /swapfile
+            grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
+          fi
+
+          # 3. Promote incoming source & optional env files without clobbering server state.
+          rm -rf "$DEPLOY_DIR/src"
+          tar -xzf "$DEPLOY_DIR/deploy-bundle.tar.gz" -C "$DEPLOY_DIR"
+          rm -f "$DEPLOY_DIR/deploy-bundle.tar.gz"
+
+          if [ -f "$DEPLOY_DIR/.env.backend.incoming" ]; then
+            chmod 600 "$DEPLOY_DIR/.env.backend.incoming"
+            mv "$DEPLOY_DIR/.env.backend.incoming" "$DEPLOY_DIR/.env.backend"
+          fi
+          if [ -f "$DEPLOY_DIR/.env.web.incoming" ]; then
+            chmod 600 "$DEPLOY_DIR/.env.web.incoming"
+            mv "$DEPLOY_DIR/.env.web.incoming" "$DEPLOY_DIR/.env.web"
+          fi
+
+          if [ ! -f "$DEPLOY_DIR/.env.backend" ]; then
+            echo "Missing $DEPLOY_DIR/.env.backend on EC2 (create it on server or set BACKEND_ENV secret)." >&2
+            exit 1
+          fi
+          if [ ! -f "$DEPLOY_DIR/.env.web" ]; then
+            echo "Missing $DEPLOY_DIR/.env.web on EC2 (create it on server or set WEB_ENV secret)." >&2
+            exit 1
+          fi
+
+          # 4. Prepare runtime env files safely (compact multiline JSON, avoid empty REDIS_DB_PASSWORD).
+          python3 - "$DEPLOY_DIR" "$DEPLOY_ENV" "$EC2_HOST" "$BACKEND_PORT" "$WEB_PORT" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          deploy_dir = Path(sys.argv[1])
+          deploy_env, ec2_host, backend_port, web_port = sys.argv[2:6]
+
+          def parse_env_file(path: Path) -> dict[str, str]:
+              text = path.read_text(encoding="utf-8")
+              entries: dict[str, str] = {}
+              lines = text.splitlines()
+              i = 0
+              while i < len(lines):
+                  raw = lines[i]
+                  stripped = raw.strip()
+                  i += 1
+                  if not stripped or stripped.startswith("#") or "=" not in raw:
+                      continue
+                  k, v = raw.split("=", 1)
+                  key = k.strip()
+                  val = v.strip()
+                  if (val.startswith("'") and not val.endswith("'")) or (val.startswith('"') and not val.endswith('"')):
+                      quote = val[0]
+                      buf = [val[1:]]
+                      while i < len(lines):
+                          nxt = lines[i]
+                          i += 1
+                          if nxt.rstrip().endswith(quote):
+                              buf.append(nxt.rstrip()[:-1])
+                              break
+                          buf.append(nxt)
+                      val = "\n".join(buf)
+                  elif len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+                      val = val[1:-1]
+                  if key == "SERVICE_ACCOUNT_JSON" and val.startswith("{") and not val.rstrip().endswith("}"):
+                      buf = [val]
+                      depth = val.count("{") - val.count("}")
+                      while i < len(lines) and depth > 0:
+                          nxt = lines[i]
+                          i += 1
+                          buf.append(nxt)
+                          depth += nxt.count("{") - nxt.count("}")
+                      val = "\n".join(buf)
+                  if key:
+                      entries[key] = val
+              return entries
+
+          backend_env = parse_env_file(deploy_dir / ".env.backend")
+          if "SERVICE_ACCOUNT_JSON" in backend_env and backend_env["SERVICE_ACCOUNT_JSON"].strip():
+              backend_env["SERVICE_ACCOUNT_JSON"] = json.dumps(
+                  json.loads(backend_env["SERVICE_ACCOUNT_JSON"]), separators=(",", ":")
+              )
+          if not backend_env.get("REDIS_DB_PASSWORD", "").strip():
+              backend_env.pop("REDIS_DB_PASSWORD", None)
+          if len(backend_env.get("ENCRYPTION_SECRET", "").strip()) < 32:
+              raise SystemExit(".env.backend must define ENCRYPTION_SECRET (at least 32 characters).")
+
+          stt = backend_env.get("STT_SERVICE_MODELS", "").strip() or "modulate-velma-2"
+          if backend_env.get("SONIOX_API_KEY", "").strip() and "soniox" not in [m.strip() for m in stt.split(",")]:
+              stt = f"{stt},soniox"
+
+          backend_defaults = {
+              "ENVIRONMENT": deploy_env,
+              "LOCAL_DEVELOPMENT": "false",
+              "ADMIN_KEY_AUTH_ENABLED": "false",
+              "REDIS_DB_HOST": "redis",
+              "REDIS_DB_PORT": "6379",
+              "HOSTED_PUSHER_API_URL": "http://pusher:8080",
+              "STT_SERVICE_MODELS": stt,
+              "CORS_ALLOWED_ORIGINS": backend_env.get("CORS_ALLOWED_ORIGINS") or f"http://{ec2_host}:{web_port}",
+          }
+          for k, v in backend_defaults.items():
+              backend_env.setdefault(k, v)
+          backend_env["REDIS_DB_HOST"] = "redis"
+          backend_env["REDIS_DB_PORT"] = "6379"
+          backend_env["HOSTED_PUSHER_API_URL"] = "http://pusher:8080"
+          backend_env["STT_SERVICE_MODELS"] = stt
+
+          runtime_backend = deploy_dir / ".runtime.backend.env"
+          runtime_backend.write_text("".join(f"{k}={v}\n" for k, v in sorted(backend_env.items())), encoding="utf-8")
+          os.chmod(runtime_backend, 0o600)
+
+          web_env = parse_env_file(deploy_dir / ".env.web")
+          if not web_env.get("NEXT_PUBLIC_API_BASE_URL", "").strip():
+              web_env["NEXT_PUBLIC_API_BASE_URL"] = f"http://{ec2_host}:{backend_port}"
+          if not web_env.get("NEXT_PUBLIC_POSTHOG_HOST", "").strip():
+              web_env["NEXT_PUBLIC_POSTHOG_HOST"] = "https://us.i.posthog.com"
+
+          required_web = (
+              "NEXT_PUBLIC_API_BASE_URL",
+              "NEXT_PUBLIC_FIREBASE_API_KEY",
+              "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+              "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+              "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+              "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+              "NEXT_PUBLIC_FIREBASE_APP_ID",
+              "NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID",
+              "NEXT_PUBLIC_FIREBASE_VAPID_KEY",
+              "NEXT_PUBLIC_POSTHOG_KEY",
+          )
+          missing_web = [k for k in required_web if not web_env.get(k, "").strip()]
+          if missing_web:
+              raise SystemExit(
+                  f".env.web is missing required web/app/Dockerfile build vars: {', '.join(missing_web)}"
+              )
+
+          runtime_web = deploy_dir / ".runtime.web.env"
+          runtime_web.write_text("".join(f"{k}={v}\n" for k, v in sorted(web_env.items())), encoding="utf-8")
+          os.chmod(runtime_web, 0o600)
+
+          compose_env = {
+              "BACKEND_DOCKERFILE": "",
+              "PUSHER_DOCKERFILE": "",
+              "BACKEND_PORT": backend_port,
+              "WEB_PORT": web_port,
+              "REDIS_DB_PASSWORD": backend_env.get("REDIS_DB_PASSWORD", ""),
+              **{k: web_env.get(k, "") for k in (*required_web, "NEXT_PUBLIC_POSTHOG_HOST")},
+          }
+          compose_env_path = deploy_dir / ".runtime.compose.env"
+          compose_env_path.write_text("".join(f"{k}={v}\n" for k, v in sorted(compose_env.items())), encoding="utf-8")
+          os.chmod(compose_env_path, 0o600)
+          PY
+
+          # 5. Select native x86_64 Dockerfiles or generate arm64 build equivalents in $DEPLOY_DIR/src.
+          ARCH="$(uname -m)"
+          BACKEND_DOCKERFILE="backend/Dockerfile"
+          PUSHER_DOCKERFILE="backend/pusher/Dockerfile"
+          if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
+            echo "Detected ARM64 host ($ARCH): generating ARM64-compatible Dockerfiles from requirements.txt..."
+            python3 - "$DEPLOY_DIR/src" <<'PY'
+          from pathlib import Path
+          import sys
+
+          src = Path(sys.argv[1])
+
+          b_lines = (src / "backend/Dockerfile").read_text(encoding="utf-8").splitlines()
+          b_out = []
+          for line in b_lines:
+              if line.startswith("COPY backend/pylock.runtime.toml "):
+                  b_out.append("COPY backend/requirements.txt /tmp/requirements.txt")
+              elif line.startswith("RUN uv pip sync /tmp/pylock.runtime.toml"):
+                  b_out.append("RUN uv pip install -r /tmp/requirements.txt --python /opt/venv/bin/python --compile-bytecode")
+              else:
+                  b_out.append(line)
+          (src / "Dockerfile.backend.arm64").write_text("\n".join(b_out) + "\n", encoding="utf-8")
+
+          p_lines = (src / "backend/pusher/Dockerfile").read_text(encoding="utf-8").splitlines()
+          p_out = []
+          for line in p_lines:
+              if line.startswith("COPY backend/pusher/pylock.toml "):
+                  p_out.append("COPY backend/pusher/requirements.txt /tmp/requirements.txt")
+              elif line.startswith("RUN uv pip sync /tmp/pylock.toml"):
+                  p_out.append("RUN grep -v '^lc3py==' /tmp/requirements.txt > /tmp/requirements.arm64.txt && uv pip install -r /tmp/requirements.arm64.txt --python /opt/venv/bin/python --compile-bytecode")
+              else:
+                  p_out.append(line)
+          (src / "Dockerfile.pusher.arm64").write_text("\n".join(p_out) + "\n", encoding="utf-8")
+          PY
+            BACKEND_DOCKERFILE="Dockerfile.backend.arm64"
+            PUSHER_DOCKERFILE="Dockerfile.pusher.arm64"
+          fi
+
+          python3 - "$DEPLOY_DIR/.runtime.compose.env" "$BACKEND_DOCKERFILE" "$PUSHER_DOCKERFILE" <<'PY'
+          from pathlib import Path
+          import sys
+
+          path = Path(sys.argv[1])
+          backend_df, pusher_df = sys.argv[2], sys.argv[3]
+          lines = []
+          for line in path.read_text(encoding="utf-8").splitlines():
+              if line.startswith("BACKEND_DOCKERFILE="):
+                  lines.append(f"BACKEND_DOCKERFILE={backend_df}")
+              elif line.startswith("PUSHER_DOCKERFILE="):
+                  lines.append(f"PUSHER_DOCKERFILE={pusher_df}")
+              else:
+                  lines.append(line)
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
+          # 6. Write docker-compose.yml for redis + pusher + backend + web/app.
+          cat <<'COMPOSE_EOF' > "$DEPLOY_DIR/docker-compose.yml"
+          services:
+            redis:
+              image: redis:7-alpine
+              restart: unless-stopped
+              environment:
+                REDIS_DB_PASSWORD: "${REDIS_DB_PASSWORD:-}"
+              command: ["sh", "-c", "if [ -n \"$$REDIS_DB_PASSWORD\" ]; then exec redis-server --appendonly yes --requirepass \"$$REDIS_DB_PASSWORD\"; else exec redis-server --appendonly yes; fi"]
+              volumes:
+                - redis_data:/data
+              healthcheck:
+                test: ["CMD-SHELL", "if [ -n \"$$REDIS_DB_PASSWORD\" ]; then REDISCLI_AUTH=\"$$REDIS_DB_PASSWORD\" redis-cli ping; else redis-cli ping; fi | grep -q PONG"]
+                interval: 10s
+                timeout: 5s
+                retries: 5
+              networks:
+                - omi-net
+
+            pusher:
+              build:
+                context: ./src
+                dockerfile: ${PUSHER_DOCKERFILE}
+                args:
+                  PYTHON_BASE_IMAGE: python:3.11-slim
+              restart: unless-stopped
+              env_file:
+                - ./.runtime.backend.env
+              depends_on:
+                redis:
+                  condition: service_healthy
+              stop_grace_period: 60s
+              healthcheck:
+                test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/ready >/dev/null || exit 1"]
+                interval: 15s
+                timeout: 5s
+                retries: 5
+                start_period: 30s
+              networks:
+                - omi-net
+
+            backend:
+              build:
+                context: ./src
+                dockerfile: ${BACKEND_DOCKERFILE}
+                args:
+                  PYTHON_BASE_IMAGE: python:3.11-slim
+              restart: unless-stopped
+              env_file:
+                - ./.runtime.backend.env
+              command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080", "--loop", "uvloop", "--timeout-graceful-shutdown", "60"]
+              ports:
+                - "${BACKEND_PORT:-8000}:8080"
+              volumes:
+                - syncing_data:/app/syncing
+              depends_on:
+                redis:
+                  condition: service_healthy
+                pusher:
+                  condition: service_healthy
+              stop_grace_period: 60s
+              healthcheck:
+                test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/v1/health >/dev/null || exit 1"]
+                interval: 15s
+                timeout: 5s
+                retries: 5
+                start_period: 45s
+              networks:
+                - omi-net
+
+            web:
+              build:
+                context: ./src
+                dockerfile: web/app/Dockerfile
+                args:
+                  NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL}
+                  NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY}
+                  NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}
+                  NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID}
+                  NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}
+                  NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID}
+                  NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID}
+                  NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: ${NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID}
+                  NEXT_PUBLIC_FIREBASE_VAPID_KEY: ${NEXT_PUBLIC_FIREBASE_VAPID_KEY}
+                  NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY}
+                  NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST}
+              restart: unless-stopped
+              env_file:
+                - ./.runtime.web.env
+              environment:
+                PORT: "3000"
+                HOSTNAME: "0.0.0.0"
+              ports:
+                - "${WEB_PORT:-3000}:3000"
+              depends_on:
+                backend:
+                  condition: service_healthy
+              networks:
+                - omi-net
+
+          volumes:
+            redis_data:
+            syncing_data:
+
+          networks:
+            omi-net:
+              driver: bridge
+          COMPOSE_EOF
+
+          # Ensure /app/syncing volume can be written by non-root uid 10001 on first boot.
+          $DOCKER compose --env-file "$DEPLOY_DIR/.runtime.compose.env" build pusher
+          $DOCKER compose --env-file "$DEPLOY_DIR/.runtime.compose.env" build backend
+          $DOCKER compose --env-file "$DEPLOY_DIR/.runtime.compose.env" build web
+          $DOCKER compose --env-file "$DEPLOY_DIR/.runtime.compose.env" up -d --remove-orphans
+
+          # 7. Verify both backend and web health on loopback.
+          for _ in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:${BACKEND_PORT}/v1/health" | grep -q '"ok"'; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS "http://127.0.0.1:${BACKEND_PORT}/v1/health"
+
+          for _ in $(seq 1 20); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${WEB_PORT}/" || true)"
+            if [ -n "$code" ] && [ "$code" != "000" ] && [ "$code" -lt 500 ]; then
+              echo "Web app healthy on :${WEB_PORT} (HTTP $code)"
+              $DOCKER image prune -f >/dev/null 2>&1 || true
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Web app failed health check on :${WEB_PORT}" >&2
+          $DOCKER compose --env-file "$DEPLOY_DIR/.runtime.compose.env" ps >&2 || true
+          exit 1
+          REMOTE_EOF
+          chmod +x "$STAGE/deploy-remote.sh"
+          tar -czf "$RUNNER_TEMP/deploy-bundle.tar.gz" -C "$STAGE" src deploy-remote.sh
+
+      - name: Setup SSH key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ env.EC2_KEY }}
+
+      - name: Setup SSH known hosts
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts
+
+      - name: Ensure deploy directory exists on EC2
+        run: |
+          ssh "${{ steps.target.outputs.user }}@${EC2_HOST}" "mkdir -p '${{ steps.target.outputs.dir }}'"
+
+      - name: Copy deploy bundle and optional env files to EC2
+        run: |
+          set -euo pipefail
+          REMOTE="${{ steps.target.outputs.user }}@${EC2_HOST}"
+          REMOTE_DIR="${{ steps.target.outputs.dir }}"
+
+          scp "$RUNNER_TEMP/deploy-bundle.tar.gz" "${REMOTE}:${REMOTE_DIR}/deploy-bundle.tar.gz"
+
+          if [ -n "${BACKEND_ENV_CONTENT:-}" ]; then
+            printf '%s\n' "$BACKEND_ENV_CONTENT" > "$RUNNER_TEMP/.env.backend.incoming"
+            chmod 600 "$RUNNER_TEMP/.env.backend.incoming"
+            scp "$RUNNER_TEMP/.env.backend.incoming" "${REMOTE}:${REMOTE_DIR}/.env.backend.incoming"
+            rm -f "$RUNNER_TEMP/.env.backend.incoming"
+          fi
+
+          if [ -n "${WEB_ENV_CONTENT:-}" ]; then
+            printf '%s\n' "$WEB_ENV_CONTENT" > "$RUNNER_TEMP/.env.web.incoming"
+            chmod 600 "$RUNNER_TEMP/.env.web.incoming"
+            scp "$RUNNER_TEMP/.env.web.incoming" "${REMOTE}:${REMOTE_DIR}/.env.web.incoming"
+            rm -f "$RUNNER_TEMP/.env.web.incoming"
+          fi
+
+      - name: Build and start services on EC2
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          REMOTE="${{ steps.target.outputs.user }}@${EC2_HOST}"
+          REMOTE_DIR="${{ steps.target.outputs.dir }}"
+          ssh "$REMOTE" "tar -xzf '${REMOTE_DIR}/deploy-bundle.tar.gz' -C '${REMOTE_DIR}' deploy-remote.sh && bash '${REMOTE_DIR}/deploy-remote.sh' '${REMOTE_DIR}' '${DEPLOY_ENV}' '${EC2_HOST}' '${BACKEND_PORT}' '${WEB_PORT}'"
