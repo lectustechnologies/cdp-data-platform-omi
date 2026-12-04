@@ -220,10 +220,35 @@ jobs:
               return entries
 
           backend_env = parse_env_file(deploy_dir / ".env.backend")
+
+          # Strip unconfigured template placeholders so optional integrations fail closed instead of crashing startup.
+          stripped_placeholders = []
+          for k in list(backend_env.keys()):
+              v = backend_env[k].strip()
+              if v.startswith("YOUR_") or (v.endswith("-here") and "your-" in v.lower()):
+                  stripped_placeholders.append(k)
+                  backend_env.pop(k, None)
+          if stripped_placeholders:
+              print(
+                  "WARNING: ignored unconfigured template placeholder keys in .runtime.backend.env: "
+                  + ", ".join(sorted(stripped_placeholders)),
+                  file=sys.stderr,
+              )
+
           if "SERVICE_ACCOUNT_JSON" in backend_env and backend_env["SERVICE_ACCOUNT_JSON"].strip():
               backend_env["SERVICE_ACCOUNT_JSON"] = json.dumps(
                   json.loads(backend_env["SERVICE_ACCOUNT_JSON"]), separators=(",", ":")
               )
+
+          gac = backend_env.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+          if gac and not gac.startswith("{") and not (deploy_dir / "src/backend" / gac).exists():
+              backend_env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
+              print(
+                  "WARNING: ignored missing GOOGLE_APPLICATION_CREDENTIALS file path in .runtime.backend.env "
+                  "(set SERVICE_ACCOUNT_JSON for Firebase/Firestore access).",
+                  file=sys.stderr,
+              )
+
           if not backend_env.get("REDIS_DB_PASSWORD", "").strip():
               backend_env.pop("REDIS_DB_PASSWORD", None)
           if len(backend_env.get("ENCRYPTION_SECRET", "").strip()) < 32:
@@ -237,6 +262,7 @@ jobs:
               "ENVIRONMENT": deploy_env,
               "LOCAL_DEVELOPMENT": "false",
               "ADMIN_KEY_AUTH_ENABLED": "false",
+              "MEMORY_ENABLED": "on",
               "REDIS_DB_HOST": "redis",
               "REDIS_DB_PORT": "6379",
               "HOSTED_PUSHER_API_URL": "http://pusher:8080",
@@ -245,6 +271,12 @@ jobs:
           }
           for k, v in backend_defaults.items():
               backend_env.setdefault(k, v)
+          if backend_env.get("MEMORY_ENABLED", "").strip().lower() not in ("on", "true", "1"):
+              print(
+                  "WARNING: overriding MEMORY_ENABLED to 'on' because pusher requires memory intake enabled.",
+                  file=sys.stderr,
+              )
+              backend_env["MEMORY_ENABLED"] = "on"
           backend_env["REDIS_DB_HOST"] = "redis"
           backend_env["REDIS_DB_PORT"] = "6379"
           backend_env["HOSTED_PUSHER_API_URL"] = "http://pusher:8080"
