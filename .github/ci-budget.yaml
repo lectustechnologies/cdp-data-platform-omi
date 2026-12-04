@@ -453,6 +453,24 @@
       },
       "runs_on": "ubuntu-latest"
     },
+    "deploy.yml/deploy": {
+      "budget_p50_minutes": 10,
+      "display_name": "Deploy Backend & Web App to EC2",
+      "expected_runs_class": "non-pr",
+      "expected_runs_per_day": 0,
+      "if": null,
+      "matrix": {},
+      "matrix_size": 1,
+      "needs": [],
+      "owner": "Platform / DevOps maintainers",
+      "rationale": "Push/dispatch EC2 Docker Compose deployment for backend, pusher, redis, and web/app (0 PR/day impact).",
+      "reusable": null,
+      "runner": "linux",
+      "runner_counts": {
+        "linux": 1
+      },
+      "runs_on": "ubuntu-latest"
+    },
     "desktop-backend-contracts.yml/contracts": {
       "budget_p50_minutes": 1,
       "display_name": "contracts",
@@ -4329,6 +4347,36 @@
               "default": "main",
               "description": "Source: main or a full SHA on main (prod); any branch or SHA (staging)",
               "required": "true"
+            }
+          }
+        }
+      }
+    },
+    "deploy.yml": {
+      "name": "Deploy Backend & Web App to EC2",
+      "owner": "Platform / DevOps maintainers",
+      "rationale": "Push/dispatch Docker Compose deploy over SSH to pre-provisioned EC2 server; adds 0 PR/day minutes.",
+      "triggers": {
+        "push": {
+          "branches": [
+            "main",
+            "staging",
+            "develop",
+            "development",
+            "feature/omi-branch-comparison-script"
+          ]
+        },
+        "workflow_dispatch": {
+          "inputs": {
+            "environment": {
+              "description": "Target deployment environment (defaults to branch mapping)",
+              "options": [
+                "dev",
+                "staging",
+                "prod"
+              ],
+              "required": "false",
+              "type": "choice"
             }
           }
         }
