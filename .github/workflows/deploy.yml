@@ -43,7 +43,7 @@ jobs:
       BACKEND_ENV_CONTENT: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.BACKEND_PROD_ENV || secrets.BACKEND_ENV) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.BACKEND_STAGING_ENV || secrets.BACKEND_ENV) || secrets.BACKEND_DEV_ENV || secrets.BACKEND_ENV }}
       WEB_ENV_CONTENT: ${{ (github.event.inputs.environment == 'prod' || (!github.event.inputs.environment && github.ref == 'refs/heads/main')) && (secrets.WEB_PROD_ENV || secrets.WEB_ENV) || (github.event.inputs.environment == 'staging' || (!github.event.inputs.environment && github.ref == 'refs/heads/staging')) && (secrets.WEB_STAGING_ENV || secrets.WEB_ENV) || secrets.WEB_DEV_ENV || secrets.WEB_ENV }}
       BACKEND_PORT: ${{ vars.EC2_BACKEND_PORT || '8000' }}
-      WEB_PORT: ${{ vars.EC2_WEB_PORT || '3000' }}
+      WEB_PORT: ${{ vars.EC2_WEB_PORT || '3500' }}
 
     steps:
       - name: Checkout repository
