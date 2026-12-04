@@ -15,13 +15,16 @@ Behavior:
     `main` without creating branches, modifying any files, or switching branches.
   - Under live execution: verifies the working tree has no uncommitted changes,
     creates and switches to a new sync branch based directly on `origin/main`,
-    and applies 3-way merges (`git merge-file`) ONLY to non-excluded regular
-    files already existing in `origin/main`.
+    applies 3-way merges (`git merge-file`) ONLY to non-excluded regular
+    files already existing in `origin/main`, stages only those sync-modified
+    files, creates a commit (skipping if no changes or conflicts exist), and
+    pushes only the sync branch to `origin` (never pushing to `origin/main`
+    or `client-upstream`, and never force-pushing).
   - Protects fork-specific paths via `--exclude`, separates fork-deleted files
     from genuinely new Client files, preserves executable file mode changes
     (`100644` <-> `100755`), flags rename destination conflicts and mode/binary
-    changes for manual review without overwriting, and never auto-commits,
-    auto-pushes, or creates a PR.
+    changes for manual review without overwriting, and never auto-creates or
+    auto-merges a PR.
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ import subprocess
 import sys
 import tempfile
 from types import TracebackType
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 
 DEFAULT_CLIENT_URL = "https://github.com/BasedHardware/omi.git"
@@ -131,6 +134,12 @@ class SyncReport:
     suggested_commit_message: str = ""
     suggested_pr_title: str = ""
     suggested_pr_body: str = ""
+    commit_hash: str = ""
+    commit_message: str = ""
+    commit_status: str = ""
+    push_status: str = ""
+    push_error: str = ""
+    pr_url: str = ""
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -1218,6 +1227,128 @@ def classify_and_merge(
     report.new_client_folders_skipped = sorted(skipped_folders_set)
 
 
+def build_github_pr_url(remote_url: str, target_branch: str, sync_branch: str) -> str:
+    """Return a GitHub compare/PR creation URL when `remote_url` points to GitHub."""
+    normalized = normalize_git_url(remote_url)
+    if not normalized.startswith("github.com/"):
+        return ""
+    repo_path = normalized[len("github.com/") :].strip("/")
+    if repo_path.count("/") < 1:
+        return ""
+    base_ref = quote(target_branch, safe="/")
+    head_ref = quote(sync_branch, safe="/")
+    return f"https://github.com/{repo_path}/compare/{base_ref}...{head_ref}?expand=1"
+
+
+def _parse_porcelain_paths(status_output: str) -> list[str]:
+    """Extract repository-relative paths from `git status --porcelain -z` output."""
+    paths: list[str] = []
+    tokens = status_output.split("\x00")
+    idx = 0
+    while idx < len(tokens):
+        entry = tokens[idx]
+        idx += 1
+        if not entry:
+            continue
+        if len(entry) < 4:
+            continue
+        xy = entry[:2]
+        path = entry[3:]
+        paths.append(path)
+        if xy[0] in {"R", "C"} or xy[1] in {"R", "C"}:
+            if idx < len(tokens) and tokens[idx]:
+                paths.append(tokens[idx])
+            idx += 1
+    return paths
+
+
+def commit_sync_changes(config: SyncConfig, report: SyncReport) -> tuple[str, str]:
+    """Stage only sync-modified files and create a commit on the sync branch.
+
+    Returns `(commit_hash, commit_status)`. Never creates an empty commit or
+    stages unrelated files.
+    """
+    if report.merge_conflicts:
+        return "", "skipped (merge conflicts)"
+    if not report.files_successfully_merged:
+        return "", "skipped (no changes)"
+
+    allowed_paths = set(report.files_successfully_merged)
+    status_proc = run_git(config.repo_root, ["status", "--porcelain", "-z"])
+    dirty_paths = _parse_porcelain_paths(
+        status_proc.stdout.decode("utf-8", errors="surrogateescape")
+    )
+    if not dirty_paths:
+        return "", "skipped (no changes)"
+
+    unexpected_paths = sorted(p for p in dirty_paths if p not in allowed_paths)
+    if unexpected_paths:
+        raise SyncError(
+            "Safety guard triggered before commit: unexpected modified/untracked path(s) "
+            "outside synced files: " + ", ".join(unexpected_paths)
+        )
+
+    staged_targets = sorted(allowed_paths & set(dirty_paths))
+    if not staged_targets:
+        return "", "skipped (no changes)"
+
+    run_git(config.repo_root, ["add", "--", *staged_targets])
+
+    diff_cached = run_git(config.repo_root, ["diff", "--cached", "--quiet"], check=False)
+    if diff_cached.returncode == 0:
+        return "", "skipped (no changes)"
+    if diff_cached.returncode not in {0, 1}:
+        stderr = (diff_cached.stderr or b"").decode("utf-8", errors="replace").strip()
+        raise SyncError(f"Failed to inspect staged sync changes: {stderr}")
+
+    commit_msg = report.suggested_commit_message
+    run_git(config.repo_root, ["commit", "-m", commit_msg])
+    commit_hash = run_git_text(config.repo_root, ["rev-parse", "HEAD"])
+    return commit_hash, "committed"
+
+
+def push_sync_branch(config: SyncConfig, report: SyncReport) -> tuple[str, str]:
+    """Push the committed sync branch to `config.target_remote` without force.
+
+    Never pushes to `config.target_branch` (`main`) or `report.client_remote`.
+    Returns `(push_status, push_error)`.
+    """
+    if not report.sync_branch or report.sync_branch in {
+        config.target_branch,
+        f"refs/heads/{config.target_branch}",
+    }:
+        raise SyncError(
+            f"Refusing to push protected target branch '{config.target_branch}'."
+        )
+    if config.target_remote == report.client_remote:
+        raise SyncError(
+            f"Refusing to push to client upstream remote '{report.client_remote}'."
+        )
+
+    current_head = run_git_text(config.repo_root, ["symbolic-ref", "--short", "HEAD"])
+    if current_head != report.sync_branch:
+        raise SyncError(
+            f"Safety guard triggered before push: HEAD is '{current_head}', "
+            f"expected sync branch '{report.sync_branch}'."
+        )
+
+    if not report.commit_hash:
+        return "skipped (no commit)", ""
+
+    refspec = f"refs/heads/{report.sync_branch}:refs/heads/{report.sync_branch}"
+    proc = run_git(
+        config.repo_root,
+        ["push", "-u", config.target_remote, refspec],
+        check=False,
+    )
+    if proc.returncode != 0:
+        stderr = (proc.stderr or b"").decode("utf-8", errors="replace").strip()
+        stdout = (proc.stdout or b"").decode("utf-8", errors="replace").strip()
+        detail = stderr or stdout or f"exit code {proc.returncode}"
+        return "failed", detail
+    return "pushed", ""
+
+
 def build_pr_preparation(report: SyncReport) -> tuple[str, str, str]:
     """Generate suggested commit message and PR metadata (without committing or opening a PR)."""
     client_ref = f"{report.client_remote}/{report.client_branch}"
@@ -1328,28 +1459,61 @@ def sync_client_main(config: SyncConfig) -> tuple[int, SyncReport]:
     report.suggested_commit_message = commit_msg
     report.suggested_pr_title = pr_title
     report.suggested_pr_body = pr_body
+    origin_url = run_git_text(config.repo_root, ["remote", "get-url", config.target_remote], check=False)
+    report.pr_url = build_github_pr_url(
+        origin_url or config.target_url,
+        config.target_branch,
+        report.sync_branch,
+    )
 
-    log_progress(config, "[5/5] Verifying safety guards and formatting summary...")
-    if not config.dry_run:
-        untracked_after = get_untracked_paths(config.repo_root)
-        created_paths = sorted(untracked_after - untracked_before)
-        if created_paths:
-            raise SyncError(
-                "Safety guard triggered: unexpected untracked files/folders were created: "
-                + ", ".join(created_paths)
-            )
+    log_progress(config, "[5/5] Verifying safety guards, committing, and pushing sync branch...")
+    if config.dry_run:
+        report.commit_status = "skipped (dry-run)"
+        report.push_status = "skipped (dry-run)"
+        return EXIT_OK, report
 
-    exit_code = EXIT_CONFLICTS if report.merge_conflicts else EXIT_OK
-    return exit_code, report
+    untracked_after = get_untracked_paths(config.repo_root)
+    created_paths = sorted(untracked_after - untracked_before)
+    if created_paths:
+        raise SyncError(
+            "Safety guard triggered: unexpected untracked files/folders were created: "
+            + ", ".join(created_paths)
+        )
+
+    if report.merge_conflicts:
+        report.commit_status = "skipped (merge conflicts)"
+        report.push_status = "skipped (merge conflicts)"
+        return EXIT_CONFLICTS, report
+
+    commit_hash, commit_status = commit_sync_changes(config, report)
+    report.commit_hash = commit_hash
+    report.commit_status = commit_status
+    if commit_hash:
+        report.commit_message = report.suggested_commit_message
+
+    if not commit_hash:
+        report.push_status = "skipped (no changes)"
+        return EXIT_OK, report
+
+    push_status, push_error = push_sync_branch(config, report)
+    report.push_status = push_status
+    report.push_error = push_error
+    if push_status == "failed":
+        return EXIT_ERROR, report
+
+    return EXIT_OK, report
 
 
 def format_report(report: SyncReport, *, max_diff_files: int = DEFAULT_MAX_DIFF_FILES) -> str:
     """Format a human-readable summary matching all reporting requirements."""
-    mode = (
-        f"DRY RUN (planned sync branch: {report.sync_branch}; no working tree files modified)"
-        if report.dry_run
-        else f"APPLIED TO SYNC BRANCH '{report.applied_to_branch}' (not committed)"
-    )
+    if report.dry_run:
+        mode = f"DRY RUN (planned sync branch: {report.sync_branch}; no working tree files modified)"
+    elif report.push_status == "pushed":
+        mode = f"COMMITTED & PUSHED TO '{report.target_remote}/{report.applied_to_branch}'"
+    elif report.commit_hash:
+        mode = f"COMMITTED ON '{report.applied_to_branch}' (push: {report.push_status or 'not pushed'})"
+    else:
+        mode = f"APPLIED TO SYNC BRANCH '{report.applied_to_branch}' ({report.commit_status or 'not committed'})"
     lines = [
         "=" * 72,
         f"Selective Client-to-Main Sync Summary [{mode}]",
@@ -1451,17 +1615,57 @@ def format_report(report: SyncReport, *, max_diff_files: int = DEFAULT_MAX_DIFF_
 
     lines.extend(
         [
-            "\nPR Preparation (manual steps; nothing committed or pushed automatically):",
+            "\nCommit & Push Status:",
             f"  Sync branch        : {report.sync_branch} (from {report.target_remote}/{report.target_branch})",
-            f"  Suggested commit   : {report.suggested_commit_message}",
-            f"  Suggested PR title : {report.suggested_pr_title}",
-            "  Next steps (review & run manually when ready):",
-            "    git status && git diff",
-            f"    git add -u && git commit -m \"{report.suggested_commit_message}\"",
-            f"    git push -u {report.target_remote} {report.sync_branch}",
-            f"    gh pr create --base {report.target_branch} --head {report.sync_branch} --title \"{report.suggested_pr_title}\"",
+            f"  Client commit      : {report.client_commit}",
+            f"  Our main commit    : {report.target_commit}",
+            f"  Files changed      : {len(report.files_successfully_merged)}",
+            f"  Commit status      : {report.commit_status or ('dry-run' if report.dry_run else 'not committed')}",
+            f"  Commit hash        : {report.commit_hash or '(none)'}",
+            f"  Commit message     : {report.commit_message or '(none)'}",
+            f"  Push status        : {report.push_status or ('dry-run' if report.dry_run else 'not pushed')}",
         ]
     )
+    if report.push_error:
+        lines.append(f"  Push error         : {report.push_error}")
+        lines.append(
+            f"  Recovery           : Local commit {report.commit_hash[:10]} on '{report.sync_branch}' "
+            f"was preserved. Run: git push -u {report.target_remote} {report.sync_branch}"
+        )
+
+    lines.append("\nPR Preparation (manual PR creation/merge; never auto-merged):")
+    lines.append(f"  Suggested PR title : {report.suggested_pr_title}")
+    if report.pr_url:
+        lines.append(f"  GitHub PR URL      : {report.pr_url}")
+    if report.dry_run:
+        lines.extend(
+            [
+                "  Next steps (dry-run):",
+                "    Re-run without --dry-run to apply, commit, and push the sync branch.",
+            ]
+        )
+    elif report.push_status == "pushed":
+        lines.extend(
+            [
+                "  Next steps (open PR manually when ready):",
+                f"    gh pr create --base {report.target_branch} --head {report.sync_branch} --title \"{report.suggested_pr_title}\"",
+            ]
+        )
+    elif report.commit_hash:
+        lines.extend(
+            [
+                "  Next steps (push preserved commit, then open PR):",
+                f"    git push -u {report.target_remote} {report.sync_branch}",
+                f"    gh pr create --base {report.target_branch} --head {report.sync_branch} --title \"{report.suggested_pr_title}\"",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                "  Next steps:",
+                "    git status && git diff",
+            ]
+        )
 
     lines.append("=" * 72)
     return "\n".join(lines)
@@ -1595,6 +1799,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         max_diffs = 0 if config.all_diffs else DEFAULT_MAX_DIFF_FILES
         print(format_report(report, max_diff_files=max_diffs), flush=True)
+    if report.push_error:
+        print(
+            f"ERROR: Failed to push sync branch '{report.sync_branch}' to '{config.target_remote}': "
+            f"{report.push_error}. Local commit {report.commit_hash} has been preserved.",
+            file=sys.stderr,
+        )
     return exit_code
 
 
