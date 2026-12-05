@@ -241,13 +241,29 @@ jobs:
               )
 
           gac = backend_env.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
-          if gac and not gac.startswith("{") and not (deploy_dir / "src/backend" / gac).exists():
-              backend_env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
-              print(
-                  "WARNING: ignored missing GOOGLE_APPLICATION_CREDENTIALS file path in .runtime.backend.env "
-                  "(set SERVICE_ACCOUNT_JSON for Firebase/Firestore access).",
-                  file=sys.stderr,
-              )
+          if gac and not gac.startswith("{"):
+              host_gac = Path(gac) if Path(gac).is_absolute() else (deploy_dir / gac)
+              if not backend_env.get("SERVICE_ACCOUNT_JSON", "").strip() and host_gac.is_file():
+                  sa_obj = json.loads(host_gac.read_text(encoding="utf-8"))
+                  backend_env["SERVICE_ACCOUNT_JSON"] = json.dumps(sa_obj, separators=(",", ":"))
+                  project_id = sa_obj.get("project_id", "").strip()
+                  if project_id:
+                      if backend_env.get("FIREBASE_PROJECT_ID", "").strip() in ("", "based-hardware-dev"):
+                          backend_env["FIREBASE_PROJECT_ID"] = project_id
+                      if backend_env.get("FIREBASE_AUTH_DOMAIN", "").strip() in ("", "based-hardware-dev.firebaseapp.com"):
+                          backend_env["FIREBASE_AUTH_DOMAIN"] = f"{project_id}.firebaseapp.com"
+                  backend_env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
+                  print(
+                      f"Loaded SERVICE_ACCOUNT_JSON from host GOOGLE_APPLICATION_CREDENTIALS file ({host_gac.name}).",
+                      file=sys.stderr,
+                  )
+              elif not (deploy_dir / "src/backend" / gac).exists():
+                  backend_env.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
+                  print(
+                      "WARNING: ignored missing GOOGLE_APPLICATION_CREDENTIALS file path in .runtime.backend.env "
+                      "(set SERVICE_ACCOUNT_JSON for Firebase/Firestore access).",
+                      file=sys.stderr,
+                  )
 
           if not backend_env.get("REDIS_DB_PASSWORD", "").strip():
               backend_env.pop("REDIS_DB_PASSWORD", None)
