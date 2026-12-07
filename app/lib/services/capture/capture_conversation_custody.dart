@@ -36,6 +36,16 @@ class _ConversationClose {
 }
 
 extension _CaptureConversationCustody on CaptureController {
+  void _observeHomeClose(_ConversationClose close) {
+    final telemetry = homeRowTelemetry;
+    final recordingId = close.recordingId;
+    if (telemetry == null || recordingId == null) return;
+    final key = (recordingId: recordingId, windowRevision: close.windowRevision);
+    unawaited(close.decision.future.then((id) {
+      if (id != null && _closeStoreIsCurrent(close)) telemetry.bindClose(key, id);
+    }));
+  }
+
   bool _closeStoreIsCurrent(_ConversationClose close) =>
       close.epoch == _conversationCustodyEpoch &&
       (close.walGeneration == null ||
@@ -111,6 +121,7 @@ extension _CaptureConversationCustody on CaptureController {
         recordingState != RecordingState.error &&
         recordingState != RecordingState.initialising;
     _sessionTransportInterrupted = false;
+    _liveWindowRolledAt = continuing ? _now() : null;
     // Reset and rearm before notifying; selectors must never observe a transient null window.
     _resetStateVariables(rearmLive: continuing);
     if (!continuing) _clearSessionLocation();
@@ -147,6 +158,7 @@ extension _CaptureConversationCustody on CaptureController {
       });
     } else {
       close.bind(id);
+      if (adopted == null) _observeHomeClose(close);
     }
     _pendingConversationCloses[id] = close;
     _resetLiveConversationWindow();

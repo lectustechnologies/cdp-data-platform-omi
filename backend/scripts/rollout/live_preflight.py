@@ -48,7 +48,94 @@ RAMP_NAMES = frozenset(
         'batch-vendor-routing',
         'new-owner-cell1',
         'go-finalization',
+        'go-finalization-bucket-percent',
     }
+)
+
+
+# The roster is a coarse import-family mapping: any reader under config/ or utils/
+# pulls in every backend-image and worker runtime. A key may name runtimes that
+# provably never evaluate it and whose serving builds handle everything it writes.
+# Each exclusion needs reviewed call-path evidence and is bound to the reviewed set
+# of reading files: a reader added or removed voids it, restoring the full roster
+# until it is re-reviewed. Runtimes not listed stay in the roster; an exclusion
+# naming a runtime the roster no longer has fails closed. Delete an entry once the
+# key is default-on or every excluded runtime is current.
+ROSTER_EXCLUSIONS: dict[str, dict[str, Any]] = {
+    # Readers: record_language.speech_windows_only (admission drain) and
+    # QuarantineRecovery, both run only by the batch serving loop
+    # (utils/batch_pipeline/serving.py), enabled only on backend-integration.
+    # The floor writes outcome no_recoverable_speech, which every excluded build
+    # already handles; its floor fields are read only by
+    # database/batch_pipeline_quarantine_recovery.py on that loop (SCA-6889).
+    'speech_first_lid': {
+        'readers': frozenset(
+            {
+                'backend/config/batch_language_recovery.py',
+                'backend/config/reliability_experiments.py',
+                'backend/utils/batch_pipeline/quarantine_recovery.py',
+                'backend/utils/batch_pipeline/record_language.py',
+                'backend/utils/batch_pipeline/recovery_disposition.py',
+            }
+        ),
+        'runtimes': {
+            'llm-gateway': (
+                'uvicorn llm_gateway.main:app mounts gateway routers only; '
+                'serving and recovery are outside its import closure'
+            ),
+            'pusher': (
+                'pusher.main mounts routers.pusher only; a floor close projects '
+                'transcript_segments [], so final_pass_batch never loads it'
+            ),
+            'record-seal-worker': (
+                'record_seal_worker -> record_seal_repair_job repair_one seals before admission; '
+                'never admits or recovers'
+            ),
+            'messaging-maintenance': (
+                'python -m utils.messaging.maintenance; serving and recovery are outside its import closure'
+            ),
+        },
+    },
+}
+
+
+def runtime_readers(reading_sites: list[str]) -> frozenset[str]:
+    """The reading files runtime_roster maps (runtime .py, not tests or rollout tooling)."""
+    return frozenset(
+        site
+        for site in reading_sites
+        if site.endswith('.py') and not site.removeprefix('backend/').startswith(('tests/', 'scripts/rollout/'))
+    )
+
+
+def narrow_roster(key: str, roster: list[dict], reading_sites: list[str]) -> list[dict]:
+    """Drop the key's reviewed non-evaluating runtimes.
+
+    A changed reader set voids the exclusion (full roster); a stale runtime name fails closed.
+    """
+    exclusion = ROSTER_EXCLUSIONS.get(key)
+    if not exclusion:
+        return roster
+    excluded = exclusion['runtimes']
+    if runtime_readers(reading_sites) != exclusion['readers']:
+        print(f'RAMP_PREFLIGHT NOTE roster_exclusion_void key={key} reason=readers_changed')
+        return roster
+    stale = sorted(set(excluded) - {runtime['name'] for runtime in roster})
+    if stale:
+        raise Unread('roster_exclusion', 'stale:' + ','.join(stale))
+    for name in sorted(excluded):
+        print(f'RAMP_PREFLIGHT NOTE roster_excluded key={key} runtime={name}')
+    return [runtime for runtime in roster if runtime['name'] not in excluded]
+
+
+# The introducing-commit search must find the reader change, not the gate's own
+# files: a key name in the gate, its tests, its docs or the pipeline-lab harness would make a later gate
+# commit the "reader" and refuse every runtime that does not serve it yet.
+GATE_SEARCH_EXCLUDES = (
+    ':(exclude)backend/scripts/rollout',
+    ':(exclude)backend/tests',
+    ':(exclude)backend/docs',
+    ':(exclude)backend/testing/pipeline_lab',
 )
 
 
@@ -539,17 +626,35 @@ class Prover:
             latest.append({'value': value, 'age': age, 'metric': metric})
         return latest
 
-    def expected_targets(self, runtime: dict) -> list[str]:
-        """Scrape targets the runtime currently advertises.
+    def expected_targets(self, runtime: dict) -> tuple[list[str], dict]:
+        """Scrape targets the runtime currently advertises, plus its waiting pods.
 
-        GKE roles are scraped per pod, so every live pod that is not terminating
-        is an expected target and a missing one has to be visible by name. The
-        Cloud Run job is a single synthetic exporter whose per-instance series
-        describe ephemeral instances rather than targets, so it reports no names
-        and its presence check is that the exporter answers now.
+        GKE roles are scraped per pod, so every pod that could serve a scrape is
+        an expected target and a missing one has to be visible by name. A pod
+        that has not started is not a scrape target: the scrape configuration
+        discovers targets from running pods, so an unscheduled (or still
+        starting) Pending pod has no address to scrape and its absence proves no
+        coverage gap. Counting it as expected refuses a healthy job while the
+        deployment waits for capacity (SCA-5183), which says nothing about the
+        evidence the ramp depends on. Those pods are returned separately as
+        capacity so the shortfall stays visible in the output.
+
+        Only `Pending` is excused. `Unknown` means the kubelet stopped reporting
+        for a pod that was serving, which is exactly when its `up` series stops
+        too, so it stays an expected target and must prove coverage. A pod whose
+        phase cannot be read likewise stays expected, so a malformed reply cannot
+        launder a missing target.
+
+        `observed` counts every matching pod that has not finished, including
+        terminating ones, so the caller can tell "the runtime advertises no pod"
+        from "every pod it advertises is on its way out" and refuse the latter.
+
+        The Cloud Run job is a single synthetic exporter whose per-instance
+        series describe ephemeral instances rather than targets, so it reports
+        no names and its presence check is that the exporter answers now.
         """
         if runtime['platform'] != 'gke':
-            return []
+            return [], {'pods': 0, 'unscheduled': 0, 'starting': 0, 'observed': 0}
         name = runtime.get('deployed_as', runtime['name'])
         pods = self.json_command(
             [
@@ -566,13 +671,37 @@ class Prover:
                 'json',
             ]
         )['items']
-        return [
-            pod['metadata']['name']
-            for pod in pods
-            if pod.get('status', {}).get('phase') not in ('Succeeded', 'Failed')
-            and not pod.get('metadata', {}).get('deletionTimestamp')
-            and pod.get('metadata', {}).get('name')
-        ]
+        targets = []
+        unscheduled = starting = observed = 0
+        for pod in pods:
+            metadata = pod.get('metadata') or {}
+            if not metadata.get('name'):
+                continue
+            phase = (pod.get('status') or {}).get('phase')
+            if phase in ('Succeeded', 'Failed'):
+                continue
+            # Counted before the terminating filter: a runtime whose last pod is
+            # terminating still has a pod the gate must answer for, and its own
+            # scrape target is already gone.
+            observed += 1
+            if metadata.get('deletionTimestamp'):
+                continue
+            if phase == 'Pending':
+                # A bound pod is starting (image pull, init containers); an
+                # unbound one is waiting for capacity. Neither can carry a
+                # scrape series, so neither is evidence that coverage is lost.
+                if (pod.get('spec') or {}).get('nodeName'):
+                    starting += 1
+                else:
+                    unscheduled += 1
+                continue
+            targets.append(metadata['name'])
+        return targets, {
+            'pods': unscheduled + starting,
+            'unscheduled': unscheduled,
+            'starting': starting,
+            'observed': observed,
+        }
 
     def check(self, key: str) -> tuple[bool, str, dict]:
         if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_-]*', key):
@@ -590,7 +719,7 @@ class Prover:
         sites = self.git('grep', '-l', '-w', '-F', needle, self.ref, '--', 'backend/', empty_ok=True)
         paths = [line.split(':', 1)[1] for line in sites.splitlines()]
         inventory = self.source('backend/runtime_images.json')
-        roster = runtime_roster(paths, inventory)
+        roster = narrow_roster(key, runtime_roster(paths, inventory), paths)
         if not roster:
             return False, 'key_unread', {'key': key}
         commits = []
@@ -603,6 +732,7 @@ class Prover:
                 self.ref,
                 '--',
                 'backend/database/rollout_cohorts.py' if ramp else 'backend/',
+                *(() if ramp else GATE_SEARCH_EXCLUDES),
             ),
             ('log', '-1', '--format=%H', '-S"key":"' + key + '"', self.ref, '--', 'config/feature-flags.yaml'),
         ):
@@ -708,7 +838,30 @@ class Prover:
                     {'key': key, 'job': entry['name'], 'matcher': matcher, 'up': 'absent'},
                 )
             fresh = [s for s in samples if s['value'] == 1 and s['age'] <= SCRAPE_STALE_SECONDS]
-            expected = self.expected_targets(runtime)
+            expected, capacity = self.expected_targets(runtime)
+            if capacity['pods']:
+                print(
+                    f"RAMP_PREFLIGHT NOTE scrape_capacity job={entry['name']} running={len(expected)}"
+                    f" unscheduled={capacity['unscheduled']} starting={capacity['starting']}"
+                )
+            if not expected and capacity['observed']:
+                # The runtime advertises pods but none of them is a target: they
+                # are all waiting, or all terminating. A job keeps answering from
+                # the last series of a pod that is gone, so the fresh samples
+                # below say nothing here: there is no per-pod coverage to grant.
+                return (
+                    False,
+                    'scrape_no_running_target',
+                    {
+                        'key': key,
+                        'job': entry['name'],
+                        'matcher': matcher,
+                        'pods': capacity['observed'],
+                        'unscheduled': capacity['unscheduled'],
+                        'starting': capacity['starting'],
+                        'series': len(samples),
+                    },
+                )
             if expected:
                 # Presence per expected pod, matched on the scrape configuration's
                 # `pod` label: `instance` carries the target address (IP:port), not

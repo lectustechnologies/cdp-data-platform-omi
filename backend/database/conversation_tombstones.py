@@ -2,15 +2,19 @@
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from utils.observability.queue_flow_transaction import stage_queue_rows, track_queue_transaction
 from typing import Any, Iterator, List, Optional, Tuple
+from uuid import uuid4
 
 from google.api_core.exceptions import AlreadyExists, NotFound
 
 from config.parked_conversations import parked_terminal_status_enabled
 from database._client import db
+from database.conversation_epoch import EpochWriter, bump_conversation_epoch
 from database.fsr_read_cache import cache_writer
 from database import privacy_check_metrics as metrics
+from database import live_privacy_lease
 from database.privacy_negative_cache import decide
 
 COLLECTION = 'deleted_conversations'
@@ -26,6 +30,10 @@ _DEFERRED_BATCH_PURGES: ContextVar[Optional[Tuple[str, List[str]]]] = ContextVar
 
 
 def is_deleted(uid: str, conversation_id: str) -> bool:
+    """Inside ``live_privacy_lease.before_write()`` a live operation's socket lease may answer.
+
+    Only a check made before a write opts in (SCA-3508 L1). A re-check after a write stays live.
+    """
     metrics.called('tombstone')
 
     def live():
@@ -33,7 +41,19 @@ def is_deleted(uid: str, conversation_id: str) -> bool:
             'tombstone', db.collection('users').document(uid).collection(COLLECTION).document(conversation_id), uid=uid
         ).exists
 
-    return not decide('tombstone', uid, db, conversation_id, live, 'tombstone_negative_cache')
+    def checked() -> bool:
+        return bool(decide('tombstone', uid, db, conversation_id, live, 'tombstone_negative_cache'))
+
+    if not live_privacy_lease.before_write_active():
+        return not checked()
+    return not live_privacy_lease.consult(
+        'tombstone',
+        uid,
+        db,
+        'tombstone:' + conversation_id,
+        checked,
+        serve_allowed=live_privacy_lease.tombstones_serve(),
+    )
 
 
 @contextmanager
@@ -149,11 +169,15 @@ def accept_deletion(
             return
         owed_fields = accept_fields(uid, conversation_id, audio_source_ids=sources)
         if owed.exists:
+            # The acceptance owes a full cascade. An earlier response-time audio purge cannot settle it.
+            owed_fields['audio_purge_revision'] = None
             transaction.update(obligation_ref, owed_fields)  # generation/attempts/lease survive a re-accept
         else:
             transaction.set(obligation_ref, owed_fields)
+            stage_queue_rows(transaction, 'conversation_erasure', 'in')
 
-    _in_transaction(client, body)
+    with bump_conversation_epoch(uid, conversation_id, writer=EpochWriter.USER_DELETE):
+        _in_transaction(client, body)
 
 
 def clear_legal_hold_deferral(uid: str, conversation_id: str, *, firestore_client: Any = None) -> None:
@@ -185,15 +209,84 @@ def defer_audio_erasure(uid: str, conversation_id: str, *, source_ids: List[str]
         prior_sources = [str(source) for source in owed.get('audio_source_ids') or []]
         sources = list(dict.fromkeys(prior_sources + source_ids))
         transaction.update(tombstone_ref, {'legal_hold_deferred': True, 'erasure_armed': True})
-        transaction.set(obligation_ref, accept_fields(uid, conversation_id, audio_source_ids=sources), merge=True)
+        fields = accept_fields(uid, conversation_id, audio_source_ids=sources)
+        fields['audio_purge_revision'] = None
+        if not owed:
+            stage_queue_rows(transaction, 'conversation_erasure', 'in')
+        transaction.set(obligation_ref, fields, merge=True)
 
     _in_transaction(client, body)
+
+
+def owe_audio_purge(uid: str, conversation_id: str, *, source_ids: List[str], due_in_seconds: int) -> str | None:
+    """Owe a delete's audio purge before the delete is acknowledged.
+
+    A lost worker or a failed purge leaves it to the erasure runner. Only an audio
+    obligation gets a revision that the response-time purge is allowed to settle.
+    """
+    from database._client import get_firestore_client
+    from database.conversation_batch_purge_jobs import accept_fields, erasure_job_ref
+
+    client = get_firestore_client()
+    obligation_ref = erasure_job_ref(client, uid, conversation_id)
+    revision = uuid4().hex
+
+    def body(transaction):
+        owed = obligation_ref.get(transaction=transaction).to_dict() or {}
+        prior_sources = [str(source) for source in owed.get('audio_source_ids') or []]
+        fields = accept_fields(uid, conversation_id, audio_source_ids=list(dict.fromkeys(prior_sources + source_ids)))
+        can_settle = not owed or owed.get('audio_purge_revision') is not None
+        if can_settle:
+            fields['audio_purge_revision'] = revision
+        if owed.get('due_at') is None:
+            fields['due_at'] += timedelta(seconds=due_in_seconds)
+        else:
+            del fields['due_at']  # an earlier arm keeps its schedule
+        if not owed:
+            stage_queue_rows(transaction, 'conversation_erasure', 'in')
+        transaction.set(obligation_ref, fields, merge=True)
+        return revision if can_settle else None
+
+    return _in_transaction(client, body)
+
+
+def settle_audio_purge(uid: str, conversation_id: str, *, revision: str, source_ids: List[str]) -> bool:
+    """Retire the arm ``owe_audio_purge`` wrote once its purge succeeded; a later, wider or running arm stays owed."""
+    from database._client import get_firestore_client
+    from database.conversation_batch_purge_jobs import erasure_job_ref
+
+    client = get_firestore_client()
+    obligation_ref = erasure_job_ref(client, uid, conversation_id)
+
+    def body(transaction):
+        snapshot = obligation_ref.get(transaction=transaction)
+        if not snapshot.exists:
+            return False
+        owed = snapshot.to_dict() or {}
+        lease_until = owed.get('lease_until')
+        if owed.get('audio_purge_revision') != revision or (
+            lease_until is not None and lease_until > datetime.now(timezone.utc)
+        ):
+            return False
+        if not {str(source) for source in owed.get('audio_source_ids') or []} <= set(source_ids):
+            return False
+        stage_queue_rows(
+            transaction,
+            'conversation_erasure',
+            'done',
+            accepted_at=getattr(snapshot, 'create_time', None),
+            disposition='deleted',
+        )
+        transaction.delete(obligation_ref)
+        return True
+
+    return _in_transaction(client, body)
 
 
 def _in_transaction(client: Any, body: Any) -> Any:
     from google.cloud import firestore
 
-    @firestore.transactional
+    @track_queue_transaction(firestore.transactional)
     def run(transaction):
         return body(transaction)
 
@@ -230,8 +323,10 @@ def record_deletion(uid: str, conversation_id: str, *, expected_exists: bool = F
                 raise ConversationDeleteTargetChanged(conversation_id)
             tombstone = tombstone_ref.get(transaction=transaction)
             row = row_snapshot.to_dict() or {}
-            for reference, _ in obligations:
-                reference.get(transaction=transaction)
+            for reference, fields in obligations:
+                snapshot = reference.get(transaction=transaction)
+                if not snapshot.exists and not fields.get('post_window'):
+                    stage_queue_rows(transaction, 'conversation_batch_purge', 'in')
             if not tombstone.exists:
                 transaction.create(tombstone_ref, _tombstone_payload(conversation_id, row))
             arm_jobs(transaction)

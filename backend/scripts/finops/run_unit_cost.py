@@ -51,6 +51,11 @@ RUN_ROOT = pathlib.Path(
 SETTLEMENT_LAG_DAYS = 2
 
 
+def firestore_database() -> str:
+    """The Firestore database every pull in this run reads; recorded in the run manifest."""
+    return os.environ.get("FIRESTORE_DATABASE_ID") or "(default)"
+
+
 def pull_log_tail(log: pathlib.Path, n: int = 80) -> str:
     """Last lines of a pull log. Child stderr is redirected here, so Cloud Logging
     never sees a provider failure unless we copy this tail onto our own stderr."""
@@ -325,7 +330,7 @@ def main() -> None:
             sh([str(HERE / "pull_mercury.py"), "--end", end, "--raw", str(raw)], log, "mercury")
         if "stripe" not in skip:
             sh(
-                [str(HERE / "pull_stripe.py"), "--raw", str(raw), "--end", end],
+                [str(HERE / "pull_stripe.py"), "--raw", str(raw), "--end", end, "--trial-start", start],
                 log,
                 "stripe",
                 required=False,
@@ -368,6 +373,10 @@ def main() -> None:
     if stripe_fees.exists() and json.loads(stripe_fees.read_text()).get("status") == "skipped":
         sys.stderr.write("WARNING: Stripe fee line unavailable; see pull.log\n")
 
+    stripe_trials = raw / "trial_conversion_daily.json"
+    if stripe_trials.exists() and json.loads(stripe_trials.read_text()).get("status") == "skipped":
+        sys.stderr.write("WARNING: Stripe trial conversion unavailable; see pull.log\n")
+
     log_vendor_balance_skip(raw, skip)
 
     modulate_modelled = raw / "stt_modulate_modelled_daily.json"
@@ -409,6 +418,8 @@ def main() -> None:
         "settlement_frontier_export": settlement_frontier(raw),
         "computed_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
         "run_dir": str(run),
+        # Same resolution as fs.py / pull_ledger.py, which the pulls inherit (SCA-6184).
+        "firestore_database": firestore_database(),
         "recon_tolerance_pct": a.recon_tolerance_pct,
         "users_snapshot": (
             json.load(open(raw / "_users_snapshot.json")) if (raw / "_users_snapshot.json").exists() else None
@@ -508,6 +519,8 @@ def spend_only(a, raw, derived, run, run_id, start, end, frontier, t0) -> None:
         "settled_through": frontier,
         "computed_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
         "run_dir": str(run),
+        # Same resolution as fs.py / pull_ledger.py, which the pulls inherit (SCA-6184).
+        "firestore_database": firestore_database(),
         "gcp_bytes_billed": (
             json.load(open(raw / "_gcp_pull_stats.json")).get("bytes_billed_total")
             if (raw / "_gcp_pull_stats.json").exists()

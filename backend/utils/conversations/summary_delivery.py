@@ -39,13 +39,13 @@ LATENCY = Histogram(
     'omi_accept_to_summary_seconds',
     'Acceptance to first durable summary',
     ['lane'],
-    buckets=(30, 60, 120, 300, 600, 1800, 3600, 14400, 43200),
+    buckets=(30, 60, 120, 300, 600, 1800, 3600, 14400, 43200, 86400, 172800, 345600, 604800),
 )
 CLOSED_LATENCY = Histogram(
     'omi_closed_to_summary_seconds',
     'First durable summary after both server acceptance and last speech',
     ['lane'],
-    buckets=(30, 60, 120, 180, 300, 600, 1800, 3600, 14400),
+    buckets=(30, 60, 120, 180, 300, 600, 1800, 3600, 14400, 43200, 86400, 172800, 345600, 604800),
 )
 PROCESSED_LATENCY = Histogram(
     'omi_conversation_processed_seconds',
@@ -207,7 +207,7 @@ FIRST_WEEK_RECEIPT_FIELDS = (
 )
 
 
-def summary_deadline_seconds(row: Row) -> float:
+def summary_deadline_seconds(row: Mapping[str, Any]) -> float:
     """Keep the existing dispatch and repair deadline, independent of first-week eligibility."""
     policy = row.get('first_summary_policy')
     if policy is not None:
@@ -274,6 +274,22 @@ def _past_age_gate(created_at: Any, *, now: float) -> bool:
         and math.isfinite(value)
         and value > 0
         and value < cutoff
+    )
+
+
+def repair_window_closed(row: Mapping[str, Any], *, now: float | None = None) -> bool:
+    """Armed debt the background repair will never admit: past the age gate on either clock.
+
+    The repair scans pending times inside the age window and the outbox parks
+    anything whose pending or created time is older, so such debt stays armed
+    with no worker coming. An open first-week window is the gate's exemption.
+    Explicit retry and open-time summaries still clear the debt when they land.
+    """
+    current = time.time() if now is None else now
+    if first_week_open(row, now=current):
+        return False
+    return _past_age_gate(row.get('summary_first_pending_at'), now=current) or _past_age_gate(
+        row.get('created_at'), now=current
     )
 
 

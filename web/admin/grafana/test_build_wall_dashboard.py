@@ -63,7 +63,7 @@ class WallV2Contract(unittest.TestCase):
                 self.assertIn(target["url"].rsplit("/", 1)[1], names)
                 self.assertEqual(target["datasource"]["uid"], "omi-admin-api")
                 self.assertEqual(target["url_options"]["method"], "GET")
-                if panel["title"] == "Cost vs revenue":  # $filter over frames.cost (Infinity JSONata, see its test)
+                if panel["title"] == "${costTitle}":  # $filter over frames.cost (Infinity JSONata, see its test)
                     self.assertIn("$filter(frames.cost, function($r){", target["root_selector"])
                     continue
                 self.assertTrue(target["root_selector"].startswith("frames."))
@@ -109,7 +109,7 @@ class WallV2Contract(unittest.TestCase):
         self.assertTrue(all("people" not in n.lower() for n in names), names)
         headline = [t["root_selector"] for p in stats.values() for t in p["targets"]]
         for key in ["wau", "dau", "mau", "activation", "capture", "retained", "established",
-                    "mrr", "arpmau", "hardware", "netCost"]:
+                    "mrr", "arpmau", "hardware", "fixedCloud"]:
             self.assertIn(f"frames.{key}", headline)
 
     def test_each_stat_has_an_api_delta_strip_in_field_order(self):
@@ -180,8 +180,8 @@ class WallV2Contract(unittest.TestCase):
         self.assertEqual(legacy_cost_panel(), pinned["Cost vs revenue"])
         board = load("omi-tv-v2")
         margin = dict(next(p for p in board["panels"] if p["title"] == "Margin by plan"))
-        margin.pop("id"), margin.pop("gridPos")
-        self.assertEqual(margin, pinned["Margin by plan"])
+        margin.pop("id"), margin.pop("gridPos"), margin.pop("description")
+        self.assertEqual(margin, {k: v for k, v in pinned["Margin by plan"].items() if k != "description"})
         # Rollback help text is exactly the pre-ledger text (review r2 P2): each
         # description is a hidden variable whose legacy branch is the pinned
         # panel's description, byte for byte.
@@ -189,7 +189,8 @@ class WallV2Contract(unittest.TestCase):
         texts = help_texts()
         for title, name in (("Cost vs revenue", "costHelp"), ("Health", "healthHelp"),
                             ("Variable margin", "marginHelp")):
-            panel = next(p for p in board["panels"] if p["title"] == title)
+            panel_title = "${costTitle}" if name == "costHelp" else title
+            panel = next(p for p in board["panels"] if p["title"] == panel_title)
             self.assertEqual(panel["description"], "${%s}" % name, title)
             self.assertEqual(texts[name][1], pinned[title]["description"], title)
             self.assertNotEqual(texts[name][0], texts[name][1], title)
@@ -198,7 +199,11 @@ class WallV2Contract(unittest.TestCase):
         from build_wall_dashboard import help_selector, help_texts
         board = load("omi-tv-v2")
         variables = {v["name"]: v for v in board["templating"]["list"]}
-        self.assertEqual(set(variables), set(help_texts()))
+        self.assertEqual(set(variables), {*help_texts(), "costTitle", "costLabel"})
+        self.assertEqual(
+            variables["costLabel"]["query"]["infinityQuery"]["root_selector"],
+            help_selector("Fixed cloud", "All-in/day"),
+        )
         for name, (ledger, legacy) in help_texts().items():
             v = variables[name]
             # Hidden, out of the kiosk URL, re-read with the board's time range.
@@ -213,6 +218,17 @@ class WallV2Contract(unittest.TestCase):
         source = (HERE.parent / "lib/wall-series.ts").read_text()
         self.assertEqual(source.count('costSource: [{ source: "ledger"'), 1)
         self.assertIn("function ledgerHealthFrames", source[:source.index('costSource: [{ source: "ledger"')])
+
+    def test_cost_chart_title_reports_ledger_unavailable(self):
+        board = load("omi-tv-v2")
+        chart = next(p for p in board["panels"] if p["title"] == "${costTitle}")
+        variable = next(v for v in board["templating"]["list"] if v["name"] == "costTitle")
+        self.assertEqual(chart["fieldConfig"]["defaults"]["noValue"], "—")
+        self.assertEqual(variable["current"]["value"], "Cost vs revenue")
+        query = variable["query"]["infinityQuery"]
+        self.assertEqual(query["url"].rsplit("/", 1)[1], "health")
+        self.assertEqual(query["root_selector"], "frames.variableMarginSource")
+        self.assertEqual(query["columns"][0]["selector"], "costTitle")
 
     def test_help_text_in_grafana_matches_the_recorded_run(self):
         """Real Grafana resolved each variable to the exact text and rendered
@@ -232,7 +248,7 @@ class WallV2Contract(unittest.TestCase):
         from build_wall_dashboard import COST_ORDER, legacy_selector
         pinned = json.loads((HERE / "test_fixtures/pre_ledger_panels.json").read_text())["panels"]["Cost vs revenue"]
         board = load("omi-tv-v2")
-        cost = next(p for p in board["panels"] if p["title"] == "Cost vs revenue")
+        cost = next(p for p in board["panels"] if p["title"] == "${costTitle}")
         legacy, ledger = cost["targets"]
         # Target A: the pre-ledger target, only the row filter around its own mapping.
         before = dict(pinned["targets"][0])
@@ -247,7 +263,7 @@ class WallV2Contract(unittest.TestCase):
         legacy_names = {c["text"] for c in legacy["columns"]}
         for o in overrides[len(pinned["fieldConfig"]["overrides"]):]:
             self.assertNotIn(o["matcher"]["options"], legacy_names)
-        self.assertEqual({k: v for k, v in cost["fieldConfig"]["defaults"].items()}, pinned["fieldConfig"]["defaults"])
+        self.assertEqual(cost["fieldConfig"]["defaults"], {**pinned["fieldConfig"]["defaults"], "noValue": "—"})
         self.assertEqual(cost["options"], pinned["options"])
         # Organize keeps each frame's own order; merge first (organize does not
         # order fields across two frames).
@@ -267,7 +283,7 @@ class WallV2Contract(unittest.TestCase):
         wraps an array constructor as one row). Re-run it after any change."""
         golden = json.loads((HERE / "test_fixtures/cost_panel_grafana_frames.json").read_text())
         pinned = json.loads((HERE / "test_fixtures/pre_ledger_panels.json").read_text())["panels"]["Cost vs revenue"]
-        cost = next(p for p in load("omi-tv-v2")["panels"] if p["title"] == "Cost vs revenue")
+        cost = next(p for p in load("omi-tv-v2")["panels"] if p["title"] == "${costTitle}")
         self.assertEqual(golden["selectors"], {"pre_ledger": pinned["targets"][0]["root_selector"],
                                                "legacy": cost["targets"][0]["root_selector"],
                                                "ledger": cost["targets"][1]["root_selector"]})
@@ -299,7 +315,7 @@ class WallV2Contract(unittest.TestCase):
     def test_cost_stack_reads_the_ledger_groups(self):
         from build_wall_dashboard import COST_FIXED, COST_VARIABLE, LEDGER_BASIS
         board = load("omi-tv-v2")
-        cost = next(p for p in board["panels"] if p["title"] == "Cost vs revenue")
+        cost = next(p for p in board["panels"] if p["title"] == "${costTitle}")
         fields = [c["selector"] for c in cost["targets"][1]["columns"]]
         # Stack order: variable groups first, then fixed; then the lines.
         self.assertEqual(fields[1:9], ["gcpUsage", "llm", "stt", "feesPinecone", "otherVariable",
@@ -356,7 +372,7 @@ class WallV2Contract(unittest.TestCase):
                 continue
             order = next(t["options"]["indexByName"] for t in panel.get("transformations", [])
                          if t["id"] == "organize")
-            if panel["title"] == "Cost vs revenue":  # two frames, one order (its own test)
+            if panel["title"] == "${costTitle}":  # two frames, one order (its own test)
                 self.assertEqual(set(order), set(names))
                 continue
             self.assertEqual(sorted(order, key=order.get), names, panel["title"] or panel["targets"][0]["root_selector"])
@@ -465,8 +481,8 @@ class WallV2Contract(unittest.TestCase):
         self.assertEqual((money["custom.lineWidth"], money["custom.fillOpacity"], money["custom.axisPlacement"]),
                          (0, 0, "hidden"))
         self.assertNotIn("min", free)  # Free keeps its own centred, data-fitted axis
-        for phrase in ("Allocated estimate", "cost-active user-days", "speech seconds", "point-in-time snapshot",
-                       "~3 days back"):
+        for phrase in ("cost-active user-days", "both cost totals", "reconcile to the ledger",
+                       "unattributed amount", "Each plan's share is an estimate"):
             self.assertIn(phrase, panel["description"])
         # It closes the Revenue column; its data-through text stays in the API
         # (frames.marginStatus), not as a tiny line on the wall (David 2026-11-06).
@@ -481,12 +497,21 @@ class WallV2Contract(unittest.TestCase):
         # stat names stay short (no wrap at 1440), the description carries scope.
         health = next(p for p in board["panels"] if p["title"] == "Health")
         blob = json.dumps(health, ensure_ascii=False)
-        self.assertIn("All-in/day", blob)
+        self.assertIn("Fixed cloud", blob)
         self.assertIn("Uptime", blob)
         from build_wall_dashboard import help_texts
+        fc_override = next(o for o in health["fieldConfig"]["overrides"] if o["matcher"]["options"] == "Fixed cloud")
+        fc_props = {p["id"]: p["value"] for p in fc_override["properties"]}
+        # The fixed-cloud target is private and the tile also serves the legacy
+        # all-in rollback, so no absolute cap is coloured here and no cap number
+        # reaches the checked-in board.
+        self.assertNotIn("thresholds", fc_props)
+        self.assertNotIn("color", fc_props)
+        self.assertNotIn("500", json.dumps(health))
         self.assertEqual(health["description"], "${healthHelp}")
         for text in help_texts()["healthHelp"]:  # ledger and rollback text alike
             self.assertIn("attempt-weighted", text)
+            self.assertNotIn("$500", text)
         self.assertNotIn('"Cost / day"', blob)
         self.assertNotIn('"Cost / user"', blob)
 
@@ -500,6 +525,13 @@ class WallV2Contract(unittest.TestCase):
         self.assertEqual(tile["type"], "stat")
         self.assertEqual(tile["targets"][0]["url"].rsplit("/", 1)[1], "health")
         self.assertEqual(tile["targets"][0]["root_selector"], "frames.variableMargin")
+        self.assertEqual([c["selector"] for c in tile["targets"][0]["columns"]], ["marginPct"])
+        self.assertEqual([c["text"] for c in tile["targets"][0]["columns"]], ["Variable margin"])
+        # Trial-adjusted margin is hidden until margin_daily emits a validated
+        # producer for the trial-adjustment columns; a null series never ships.
+        self.assertNotIn("trialAdjustedMarginPct", json.dumps(tile))
+        self.assertNotIn("Trial-adj", json.dumps(tile))
+        self.assertNotIn("transformations", tile)
         self.assertEqual(tile["options"]["graphMode"], "area")
         # The reducer is `last`, never `lastNotNull`: a day without an MRR book
         # snapshot nulls that day's margin, and the headline must show the

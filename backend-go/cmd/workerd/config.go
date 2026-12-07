@@ -26,6 +26,7 @@ type config struct {
 	gateway                              llmgateway.Config
 	databaseURL                          string
 	firestoreProject                     string
+	firestoreDatabase                    string
 	encryptionSecret                     string
 	healthPort                           int
 	metricsPort                          int
@@ -33,15 +34,42 @@ type config struct {
 	quietRecovery                        bool
 	summaryRepair                        bool
 	notesDedupe                          bool
+	identityStage                        string
+	summaryLedgerTTL                     time.Duration
 	summaryMaxAge                        time.Duration
 	privateArchive, derivedArchive       string
 	objectBucket, objectKMSKey           string
 	retractionOrigin, retractionAudience string
+	referenceOrigin, referenceAudience   string
+	statusAudience, statusCaller         string
+	syncControlAudience                  string
+	syncAdmissionCaller, syncOperator    string
 }
 
 type lookupEnv func(string) (string, bool)
 
 var projectID = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+
+// prodFirestoreProject and prodNamedDatabases mirror backend/utils/staging_fence.py: a named
+// production database is selectable only in the production project, so a stray or misspelled
+// FIRESTORE_DATABASE_ID fails at startup instead of reading an empty database (SCA-6184).
+const prodFirestoreProject = "based-hardware"
+
+var prodNamedDatabases = map[string]bool{"omi-uc1": true}
+
+// readFirestoreDatabase returns the finalization docstore's database. Empty and "(default)"
+// keep the default database; docstore.Open treats an empty id as the default.
+func readFirestoreDatabase(lookup lookupEnv, project string) (string, error) {
+	raw, _ := lookup("FIRESTORE_DATABASE_ID")
+	database := strings.TrimSpace(raw)
+	if database == "" || database == "(default)" {
+		return "", nil
+	}
+	if !prodNamedDatabases[database] || project != prodFirestoreProject {
+		return "", errors.New("FIRESTORE_DATABASE_ID must be (default), or a listed production database in the production project")
+	}
+	return database, nil
+}
 
 func readConfig(lookup lookupEnv, migrate bool) (config, error) {
 	database, _ := lookup("DATABASE_URL")
@@ -69,10 +97,17 @@ func readConfig(lookup lookupEnv, migrate bool) (config, error) {
 
 func (c *config) readWorkerConfig(lookup lookupEnv) error {
 	c.firestoreProject, _ = lookup("FIRESTORE_PROJECT")
+	stage, _ := lookup("OMI_ENV_STAGE")
+	c.identityStage = strings.ToLower(strings.TrimSpace(stage))
 	c.encryptionSecret, _ = lookup("ENCRYPTION_SECRET")
 	if !projectID.MatchString(c.firestoreProject) {
 		return errors.New("FIRESTORE_PROJECT must be a Google Cloud project ID")
 	}
+	database, dbErr := readFirestoreDatabase(lookup, c.firestoreProject)
+	if dbErr != nil {
+		return dbErr
+	}
+	c.firestoreDatabase = database
 	if err := crypt.Check(c.encryptionSecret); err != nil {
 		return fmt.Errorf("ENCRYPTION_SECRET: %w", err)
 	}
@@ -85,10 +120,20 @@ func (c *config) readWorkerConfig(lookup lookupEnv) error {
 	if err := c.readFinalizationGateway(lookup); err != nil {
 		return err
 	}
-	return c.readFinalizationAdapters(lookup)
+	if err := c.readFinalizationAdapters(lookup); err != nil {
+		return err
+	}
+	if err := c.readFinalizationReference(lookup); err != nil {
+		return err
+	}
+	if err := c.readFinalizationStatus(lookup); err != nil {
+		return err
+	}
+	return c.readSyncFinalizationControls(lookup)
 }
 
 func (c *config) readFinalizationAdapters(lookup lookupEnv) error {
+	c.summaryLedgerTTL = pipelineLedgerTTL(lookup)
 	if raw, set := lookup("WORKER_QUIET_RECOVERY_ENABLED"); set {
 		enabled, err := strconv.ParseBool(raw)
 		if err != nil {
@@ -148,6 +193,22 @@ func (c *config) readFinalizationAdapters(lookup lookupEnv) error {
 	}
 	c.retractionOrigin, c.retractionAudience = origin, audience
 	return nil
+}
+
+// Match the Python pipeline ledger kill switch and terminal retention bounds.
+func pipelineLedgerTTL(lookup lookupEnv) time.Duration {
+	flag, _ := lookup("PIPELINE_LEDGER")
+	switch strings.ToLower(strings.TrimSpace(flag)) {
+	case "0", "false", "off", "no":
+		return 0
+	}
+	const minimum, maximum = 26 * 60 * 60, 7 * 24 * 60 * 60
+	raw, _ := lookup("PIPELINE_LEDGER_TERMINAL_TTL_SECONDS")
+	seconds, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil {
+		seconds = minimum
+	}
+	return time.Duration(max(minimum, min(maximum, seconds))) * time.Second
 }
 
 func (c *config) readObjectLake(lookup lookupEnv) error {
