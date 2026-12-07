@@ -12,8 +12,7 @@
   "evidence_prs": [],
   "scope_hints": [
     "backend/utils/llm/conversation_processing.py",
-    "backend/utils/llm/meeting_notes_validation.py",
-    "desktop/macos/Desktop/Sources/MainWindow/Pages/ConversationSummarySelection.swift"
+    "backend/utils/llm/meeting_notes_validation.py"
   ],
   "status": "open"
 }

@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import {
   ALL_EVENT_NAMES,
   ENTRY_EVENT_NAME,
@@ -10,56 +8,32 @@ import {
   computeFunnelSteps,
 } from "../onboarding-funnel";
 
-const SB_MODEL = path.resolve(
-  __dirname,
-  "../../../../desktop/macos/Desktop/Sources/Onboarding/SecondBrain/SBOnboardingModel.swift"
-);
+const EXPECTED_FLOW_STEPS = [
+  "promise",
+  "name",
+  "howHeard",
+  "language",
+  "role",
+  "mic",
+  "systemAudio",
+  "screen",
+  "files",
+  "accessibility",
+  "automation",
+  "notifications",
+  "shortcutOpen",
+  "shortcutTalk",
+  "screenDemo",
+  "agents",
+  "context",
+  "capture",
+  "referral",
+];
 
-/** `SBOnboardingModel.Step` case names, in declaration order. */
-function liveStepNames(): string[] {
-  const source = readFileSync(SB_MODEL, "utf8");
-  const block = source.match(/enum Step: Int, CaseIterable \{([^}]+)\}/);
-  if (!block) return [];
-  const names: string[] = [];
-  const re = /case\s+([^\n]+)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(block[1])) !== null) {
-    const cases = match[1].split(",");
-    for (let i = 0; i < cases.length; i++) {
-      const name = cases[i].trim();
-      if (name) names.push(name);
-    }
-  }
-  return names;
-}
-
-describe("STEP_DEFINITIONS vs SBOnboardingModel.swift", () => {
+describe("STEP_DEFINITIONS", () => {
   it("covers exactly the live 19 steps, then completed", () => {
-    const live = liveStepNames();
-    expect(live).toEqual([
-      "promise",
-      "name",
-      "howHeard",
-      "language",
-      "role",
-      "mic",
-      "systemAudio",
-      "screen",
-      "files",
-      "accessibility",
-      "automation",
-      "notifications",
-      "shortcutOpen",
-      "shortcutTalk",
-      "screenDemo",
-      "agents",
-      "context",
-      "capture",
-      "referral",
-    ]);
-
     const flow = STEP_DEFINITIONS.filter((s) => s.key !== "completed");
-    expect(flow.map((s) => s.key)).toEqual(live);
+    expect(flow.map((s) => s.key)).toEqual(EXPECTED_FLOW_STEPS);
     expect(flow.every((s) => s.event === "Onboarding Step Completed")).toBe(
       true
     );

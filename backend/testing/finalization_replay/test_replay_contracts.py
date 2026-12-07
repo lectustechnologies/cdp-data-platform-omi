@@ -1,7 +1,6 @@
 """Regression tests for replay safety and measurement contracts."""
 
 from datetime import datetime, timezone
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -35,12 +34,6 @@ from testing.finalization_replay.ordinary_sync_diag_report import (
     is_go_coordination_stamp_difference,
     is_unreadable_retry_consequence,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-VERIFY_PATH = REPO_ROOT / 'backend-go' / 'tools' / 'replay' / 'verify.py'
-VERIFY_SPEC = importlib.util.spec_from_file_location('replay_verify_contracts', VERIFY_PATH)
-verify = importlib.util.module_from_spec(VERIFY_SPEC)
-VERIFY_SPEC.loader.exec_module(verify)
 
 
 class ReplayContractTests(unittest.TestCase):
@@ -314,34 +307,6 @@ class ReplayContractTests(unittest.TestCase):
         self.assertEqual(state.embedding_tokens, 4)
         self.assertEqual(state.provider_calls, ['openai-embeddings'])
 
-    def test_cost_verifier_rejects_zero_rows_when_activity_is_observed(self):
-        zero_cost = {
-            'measured': True,
-            'token_basis': 'cl100k content-token estimate; excludes model/API framing',
-            'llm_tokens': {'prompt': 0, 'completion': 0, 'total': 0},
-            'embedding_tokens': 0,
-            'firestore_operations': {
-                'rpc_calls': 0,
-                'document_reads': 0,
-                'query_documents': 0,
-                'query_requests': 0,
-                'writes': 0,
-                'deletes': 0,
-            },
-        }
-        for observation in (
-            {'provider_calls': ['conv-structure']},
-            {'provider_calls': [], 'derived_documents': {'users/replay/doc': {'value': 1}}},
-        ):
-            with self.subTest(observation=observation):
-                case = {'name': 'active-case', 'cost': {'python': zero_cost, 'go': zero_cost}, 'python': observation}
-                report = {
-                    'cases': [case],
-                    'cost_table': [{'case': 'active-case', 'python': zero_cost, 'go': zero_cost}],
-                }
-                with self.assertRaises(SystemExit):
-                    verify.verify_cost(report)
-
     def test_jobd_wire_input_uses_nonzero_shared_prompt_token_basis(self):
         from threading import Lock
 
@@ -386,40 +351,6 @@ class ReplayContractTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertGreater(state.llm_tokens['prompt'], 0)
         self.assertEqual(state.llm_tokens['prompt'], prompt_token_estimate(expected_messages))
-
-    def test_task_exported_json_drops_go_evidence_after_departure_checks(self):
-        private_case = {
-            'name': 'synthetic',
-            'python': {'conversation': {'private': 'value'}},
-            'go': {'conversation': {'private': 'value'}},
-            'go_evidence': {'job': {'metadata': 'private queue metadata'}},
-            'errors': {},
-            'differences': [],
-        }
-        report = {'cases': [private_case], 'failed_cases': 0, 'unexplained_differences': 0}
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            parity_path = Path(temp_dir) / 'parity-input.json'
-            gaps_path = Path(temp_dir) / 'gaps-input.json'
-            parity_path.write_text(json.dumps(report))
-            gaps_path.write_text(json.dumps(report))
-            output_dir = Path(temp_dir) / 'exported'
-
-            def assert_departure_checks_see_evidence(gaps):
-                self.assertEqual(gaps['cases'][0]['go_evidence']['job']['metadata'], 'private queue metadata')
-
-            with (
-                patch.object(verify, 'verify_corpus_map'),
-                patch.object(verify, 'verify_unexplained_count'),
-                patch.object(verify, 'verify_departures', side_effect=assert_departure_checks_see_evidence),
-            ):
-                verify.verify_task_reports(str(output_dir), str(parity_path), str(gaps_path))
-
-            for name in ('parity.json', 'gaps.json'):
-                exported = json.loads((output_dir / name).read_text())
-                self.assertNotIn('go_evidence', exported['cases'][0])
-                self.assertNotIn('python', exported['cases'][0])
-                self.assertNotIn('go', exported['cases'][0])
 
     def test_error_observation_packs_effects(self):
         from threading import Lock

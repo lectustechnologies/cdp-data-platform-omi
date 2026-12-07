@@ -10,8 +10,7 @@
   ],
   "evidence_prs": [],
   "scope_hints": [
-    "backend/routers/developer.py",
-    "desktop/macos/Desktop/Sources/ConversationFinalizationService.swift"
+    "backend/routers/developer.py"
   ],
   "status": "open"
 }

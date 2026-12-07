@@ -17,8 +17,8 @@ assert SPEC and SPEC.loader
 CHECK = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = CHECK
 SPEC.loader.exec_module(CHECK)
-UI_FILE = "desktop/macos/Desktop/Sources/Chat/HomeView.swift"
-IMAGE = ".agent-artifacts/ui-evidence/test-branch/001-desktop-macos-chat-home.png"
+UI_FILE = "app/lib/pages/home.dart"
+IMAGE = ".agent-artifacts/ui-evidence/test-branch/001-mobile-ios-home.png"
 
 
 class UIEvidenceTests(unittest.TestCase):
@@ -58,7 +58,7 @@ class UIEvidenceTests(unittest.TestCase):
         self.write(relative, "image content is not inspected\n")
         entry = {
             "file": Path(relative).name,
-            "platform": "desktop-macos",
+            "platform": "mobile-ios",
             "description": "Chat home",
             "captured_by": "agent",
             "source": "visual-audit",
@@ -316,12 +316,12 @@ class UIEvidenceTests(unittest.TestCase):
         from run_checks import load_manifest, resolve_checks
 
         manifest = load_manifest(SCRIPT_DIR.parent / "checks-manifest.yaml")
-        paths = ("app/lib/pages/home.dart", UI_FILE, "desktop/macos/Desktop/Sources/Main.swift", "desktop/windows/src/views/Home.tsx", "desktop/windows/src/renderer/src/styles/globals.css", "web/frontend/src/Home.tsx", "web/admin/app/page.tsx")
+        paths = ("app/lib/pages/home.dart", UI_FILE, "web/frontend/src/Home.tsx", "web/admin/app/page.tsx")
         for path in paths:
             self.assertTrue(CHECK.is_ui_source(path), path)
             for lane in ("local", "ci"):
                 self.assertIn("ui-evidence", {check.id for check in resolve_checks(manifest, [path], lane)}, (path, lane))
-        for path in ("backend/main.py", "app/test/home.dart", "desktop/windows/src/main.js", "web/admin/lib/api.ts", "desktop/windows/src/main.ts"):
+        for path in ("backend/main.py", "app/test/home.dart", "web/admin/lib/api.ts"):
             self.assertFalse(CHECK.is_ui_source(path), path)
 
 

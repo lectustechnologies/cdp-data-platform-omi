@@ -12,7 +12,6 @@
     10787
   ],
   "scope_hints": [
-    ".github/workflows/desktop_auto_release.yml",
     ".github/scripts/resolve-desktop-changelog-sync.py",
     ".github/scripts/desktop-release-source-identity.py",
     ".github/scripts/plan-desktop-release.py"

@@ -11,10 +11,7 @@
     10610
   ],
   "scope_hints": [
-    "backend/routers/updates.py",
-    "desktop/windows/src/main/updater.ts",
-    "desktop/windows/src/main/windowsUpdateFeed.ts",
-    "desktop/windows/electron-builder.config.mjs"
+    "backend/routers/updates.py"
   ],
   "status": "open"
 }

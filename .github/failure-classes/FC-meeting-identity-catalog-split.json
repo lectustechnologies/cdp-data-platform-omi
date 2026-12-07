@@ -10,8 +10,6 @@
   ],
   "evidence_prs": [],
   "scope_hints": [
-    "desktop/macos/Desktop/Sources/CalendarMeetingContext/**",
-    "desktop/macos/Desktop/Sources/ConferencingApps.swift",
     "backend/utils/conversations/meeting_context.py",
     "backend/utils/llm/conversation_processing.py"
   ],

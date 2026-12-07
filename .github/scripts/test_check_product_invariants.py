@@ -183,7 +183,7 @@ class SuggestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             changed = Path(tmp) / "changed.txt"
             changed.write_text(
-                "desktop/macos/Desktop/Sources/Providers/ChatProvider.swift\n",
+                "backend/models/account_cutover.py\n",
                 encoding="utf-8",
             )
             result = subprocess.run(
@@ -202,15 +202,14 @@ class SuggestTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertIn("## Product invariants affected", result.stdout)
-            self.assertIn("- INV-AUTH-1", result.stdout)
-            self.assertIn("- INV-CHAT-1", result.stdout)
+            self.assertIn("- INV-CUTOVER-1", result.stdout)
 
     def test_failure_includes_suggest_block(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             changed = Path(tmp) / "changed.txt"
             body = Path(tmp) / "body.md"
             changed.write_text(
-                "desktop/macos/Desktop/Sources/Providers/ChatProvider.swift\n",
+                "backend/models/account_cutover.py\n",
                 encoding="utf-8",
             )
             body.write_text("## Product invariants affected\n\nnone\n", encoding="utf-8")
@@ -231,8 +230,7 @@ class SuggestTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertIn("Paste this into the PR body", result.stdout)
-            self.assertIn("- INV-AUTH-1", result.stdout)
-            self.assertIn("- INV-CHAT-1", result.stdout)
+            self.assertIn("- INV-CUTOVER-1", result.stdout)
 
 
 class FailClosedTests(unittest.TestCase):
@@ -268,39 +266,39 @@ class SquashCommitBodyTests(unittest.TestCase):
         invariants = load_locked_invariants(root)
         hits = matched_invariants(
             [
-                "desktop/windows/src/renderer/src/lib/voice/aboutUser.ts",
-                "desktop/windows/src/renderer/src/lib/voice/aboutUser.test.ts",
+                "backend/models/account_cutover.py",
+                "backend/config/account_cutover.py",
             ],
             invariants,
         )
         ids = {hit["id"] for hit in hits}
-        self.assertIn("INV-CHAT-1", ids)
+        self.assertIn("INV-CUTOVER-1", ids)
 
     def test_squash_commit_list_without_citation_fails(self) -> None:
         root = Path(__file__).resolve().parents[1].parent
         invariants = load_locked_invariants(root)
         hits = matched_invariants(
-            ["desktop/windows/src/renderer/src/lib/voice/aboutUser.ts"],
+            ["backend/models/account_cutover.py"],
             invariants,
         )
         squash_body = (
-            "Cut the Windows app's idle and focus-driven backend request volume (#11835)\n\n"
-            "* Stop rebuilding the about-user card on every voice hub warm\n"
+            "Cut the app's idle and focus-driven backend request volume (#11835)\n\n"
+            "* Stop rebuilding the cutover check on every request\n"
         )
         missing = missing_invariant_hits(hits, squash_body)
-        self.assertTrue(any(hit["id"] == "INV-CHAT-1" for hit in missing))
+        self.assertTrue(any(hit["id"] == "INV-CUTOVER-1" for hit in missing))
 
     def test_appended_pr_body_citation_passes(self) -> None:
         root = Path(__file__).resolve().parents[1].parent
         invariants = load_locked_invariants(root)
         hits = matched_invariants(
-            ["desktop/windows/src/renderer/src/lib/voice/aboutUser.ts"],
+            ["backend/models/account_cutover.py"],
             invariants,
         )
         combined = (
-            "Cut the Windows app's idle and focus-driven backend request volume (#11835)\n\n"
-            "* Stop rebuilding the about-user card\n\n"
-            "## Product invariants affected\n\n- INV-CHAT-1\n"
+            "Cut the app's idle and focus-driven backend request volume (#11835)\n\n"
+            "* Stop rebuilding the cutover check\n\n"
+            "## Product invariants affected\n\n- INV-CUTOVER-1\n"
         )
         self.assertEqual(missing_invariant_hits(hits, combined), [])
 
@@ -442,8 +440,8 @@ class RegistryAuditTests(unittest.TestCase):
 class WholeTreeGlobTests(unittest.TestCase):
     def test_app_roots_are_whole_tree(self):
         self.assertEqual(
-            whole_tree_globs(["backend/**", "desktop/macos/Desktop/Sources/**"]),
-            ["backend/**", "desktop/macos/Desktop/Sources/**"],
+            whole_tree_globs(["backend/**", "app/lib/**"]),
+            ["backend/**", "app/lib/**"],
         )
 
     def test_a_scoped_subtree_is_not_whole_tree(self):

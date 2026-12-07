@@ -371,7 +371,8 @@ def check_codemagic_release_publishers() -> list[str]:
         codemagic_bytes = _read_security_bound_file(codemagic_path, "codemagic.yaml")
     except SecurityBoundFileError as exc:
         return [str(exc)]
-    raw_digest = _sha256_bytes(codemagic_bytes)
+    codemagic_canonical = codemagic_bytes.replace(b"\r\n", b"\n") if os.name == "nt" else codemagic_bytes
+    raw_digest = _sha256_bytes(codemagic_canonical)
     document, duplicates, errors = _load_codemagic_with_duplicates(codemagic_bytes)
     errors.extend(f"codemagic.yaml has duplicate key: {key}" for key in duplicates)
     workflow_contract = ROOT / WORKFLOW_CONTRACT_RELATIVE_PATH

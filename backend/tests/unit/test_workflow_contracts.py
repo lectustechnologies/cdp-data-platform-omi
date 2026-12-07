@@ -596,8 +596,8 @@ def test_pre_push_requires_backend_python_lazily():
         assert "require_backend_python" in pre_push[function_start:function_end], function_name
 
 
-def test_pre_push_selects_release_guard_and_focused_test_for_release_contract_changes():
-    """The fast lane catches qualification guard drift without cloning the backend suite."""
+def test_pre_push_selects_release_guard_for_release_contract_changes():
+    """The fast lane catches release-guard drift without cloning the backend suite."""
     pre_push = (BACKEND_DIR.parent / "scripts/pre-push").read_text(encoding="utf-8")
     function_start = pre_push.index("check_release_process_guards_if_needed()")
     function_end = pre_push.index("\n}\n", function_start)
@@ -606,7 +606,7 @@ def test_pre_push_selects_release_guard_and_focused_test_for_release_contract_ch
     assert ".github/scripts/check-release-process-guards.py" in guard
     assert "scripts/run-release-process-guards.sh" in guard
     assert "bash scripts/run-release-process-guards.sh" in guard
-    assert "BACKEND_UNIT_TEST_FILE_LIST" in guard
+    assert "test_desktop_release_scripts.py" not in guard
 
 
 def test_pre_push_runs_each_named_check_phase_once():
@@ -980,7 +980,8 @@ def test_mobile_ios_compile_check_is_path_gated_simulator_unsigned_and_secret_fr
     assert "has_app_ios_compile:" in detect_changes
     assert "timeout-minutes: 50" in ios
     assert "fetch-depth: 0" in ios
-    assert "run-swift-ci.sh --select-toolchain" in ios
+    assert "flutter-version: 3.44.5" in ios
+    assert "run-swift-ci.sh" not in ios
     assert "Prove stable iOS compiler emits no Siri metadata" in ios
     assert "hashFiles('app/ios/Podfile.lock')" in ios
     assert "GoogleService-Info-Local.plist" in ios

@@ -13,8 +13,6 @@
     11888
   ],
   "scope_hints": [
-    "desktop/macos/scripts/swift-test-suites.sh",
-    "desktop/macos/tests/**",
     "backend/testing/import_isolation.py",
     "backend/tests/**"
   ],

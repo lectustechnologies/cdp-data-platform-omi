@@ -6,7 +6,6 @@
   "canonical_prevention": "Give every independent item its own transaction and typed outcome, continue after rejection, and move poison to a reasoned terminal state within a bounded rejection or fetch budget. Reconcile already-satisfied stable identities, prioritize user-time-sensitive sources, and page on a durable stalled-queue event rather than relying on process-local queue age.",
   "evidence_prs": [],
   "scope_hints": [
-    "desktop/macos/agent/src/runtime/conversation-journal.ts",
     "backend/database/chat_first_intents.py",
     "backend/routers/chat_first.py"
   ],

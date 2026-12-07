@@ -255,6 +255,8 @@ def normalized_difference_location(path: str, case_name: str) -> tuple[str, str,
 
 
 def approved_go_gap_groups() -> list[dict[str, str]]:
+    if not GO_GAP_GROUPS_PATH.is_file():
+        return []
     with GO_GAP_GROUPS_PATH.open(newline='', encoding='utf-8') as source:
         rows = list(csv.DictReader(source))
     if len(rows) != 48 or any(row.get('proposed_label') != 'go_gap' for row in rows):

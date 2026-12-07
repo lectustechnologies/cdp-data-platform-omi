@@ -17,8 +17,7 @@
     "app/lib/pages/conversations/home_rows.dart",
     "app/lib/pages/activity/",
     "backend/database/processing_attention.py",
-    "web/app/src/components/conversations/",
-    "desktop/macos/Desktop/Sources/MainWindow/Conversations/HomeFailurePlacement.swift"
+    "web/app/src/components/conversations/"
   ],
   "status": "open"
 }

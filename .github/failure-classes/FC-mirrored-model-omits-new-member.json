@@ -13,8 +13,6 @@
     11834
   ],
   "scope_hints": [
-    "desktop/macos/Desktop/Sources/Services/APIClient/**",
-    "desktop/macos/Desktop/Sources/MainWindow/**",
     "app/lib/backend/schema/**"
   ],
   "status": "open"

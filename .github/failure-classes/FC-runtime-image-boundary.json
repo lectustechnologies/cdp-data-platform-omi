@@ -12,7 +12,6 @@
   ],
   "scope_hints": [
     "backend/**",
-    "desktop/windows/**",
     "plugins/**",
     ".github/workflows/gcp_*.yml"
   ],

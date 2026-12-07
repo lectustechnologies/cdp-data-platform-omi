@@ -8,8 +8,6 @@
     "app/test/widgets/chat_content_blocks_test.dart"
   ],
   "scope_hints": [
-    "desktop/macos/Desktop/Sources/MainWindow/Components/ChatBubble.swift",
-    "desktop/macos/Desktop/Sources/MainWindow/ChatFirst/**",
     "app/lib/pages/chat/widgets/**"
   ],
   "status": "open",

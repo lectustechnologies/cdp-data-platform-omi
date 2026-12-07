@@ -126,58 +126,6 @@ class FirestoreProxyTests(unittest.TestCase):
             proxy._record_request('list_documents', request)
             self.assertEqual(proxy.counts()['batch_pipeline_privacy_document_reads'], 0)
 
-    def test_aggregation_read_invalidates_go_privacy_proof(self):
-        binary = os.environ.get('REPLAY_TEST_BINARY')
-        if binary is None:
-            self.skipTest('test.sh supplies the built Go replay comparator')
-        proxy = meter_proxy()
-        proxy._record_request('commit', firestore.CommitRequest(writes=[{'update': {'name': PRIVACY_NAME}}]))
-        fields = {'memo_token': '323e4567e89b42d3a456426614174000', 'memo_schema': 1}
-        doc = {
-            'owner_id': 'owner',
-            'status': 'completed',
-            'conversation': {},
-            'effects': {},
-            'derived_documents': {PRIVACY_PATH: fields},
-            'seeded_token_hashes': [],
-            'batch_pipeline_privacy': {
-                'seed': {'exists': False, 'fields': {}},
-                'final': {'exists': True, 'fields': fields},
-            },
-        }
-
-        def observation():
-            return {**doc, 'cost': {'measured': True, 'firestore_operations': proxy.counts()}}
-
-        control = observation()
-        proxy._record_request('run_aggregation_query', privacy_aggregation())
-        candidate = observation()
-        self.assertEqual(proxy.counts()['batch_pipeline_privacy_document_reads'], 1)
-        corpus = Path(__file__).resolve().parents[3] / 'backend-go/tools/replay/corpus/admission-parity.json'
-        corpus_bytes = corpus.read_bytes()
-        names = [case['name'] for case in json.loads(corpus_bytes)['cases']]
-        cases = [{'name': name, 'python': control, 'go': control} for name in names]
-        cases[1]['go'] = candidate
-        with TemporaryDirectory() as scratch:
-            observations, report = (Path(scratch) / name for name in ('observations.json', 'report.json'))
-            observations.write_text(
-                json.dumps({'corpus_sha256': sha256(corpus_bytes).hexdigest(), 'cases': cases}),
-                encoding='utf-8',
-            )
-            result = subprocess.run(
-                [binary, '-corpus', corpus, '-commit', '0' * 40, '-observations', observations, '-output', report],
-                capture_output=True,
-                check=False,
-                text=True,
-            )
-            self.assertEqual(result.returncode, 1, result.stderr)
-            control_row, aggregation_row, *_ = json.loads(report.read_text(encoding='utf-8'))['cases']
-        self.assertEqual(control_row['differences'], [])
-        self.assertEqual(
-            aggregation_row['differences'],
-            [{'path': '/go/firestore_operations/batch_pipeline_privacy_document', 'kind': 'invalid_operations'}],
-        )
-
     def test_transaction_begin_and_rollback_count_only_rpcs(self):
         proxy = meter_proxy()
         proxy._record_request('begin_transaction', firestore.BeginTransactionRequest(database=ROOT.rsplit('/', 1)[0]))

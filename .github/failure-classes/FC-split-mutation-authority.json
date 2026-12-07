@@ -23,7 +23,6 @@
     9597
   ],
   "scope_hints": [
-    "desktop/macos/**",
     "backend/**"
   ],
   "status": "open"

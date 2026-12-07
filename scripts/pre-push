@@ -872,7 +872,6 @@ check_gauntlet_evidence_if_needed() {
 run_step check_worktree_env
 start_backend_typecheck_if_needed
 run_step check_pr_preflight
-run_step "$PYTHON_BIN" .github/scripts/check-desktop-prod-promotion-policy.py
 run_step "$PYTHON_BIN" .github/scripts/check-deployment-concurrency.py --self-test
 run_step "$PYTHON_BIN" .github/scripts/check-deployment-concurrency.py
 run_step check_backend_runtime_env_if_needed

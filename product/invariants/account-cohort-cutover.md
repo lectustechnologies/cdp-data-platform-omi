@@ -40,7 +40,6 @@ migration-maintenance before product traffic.
 
 - `backend/tests/unit/test_account_cutover_foundation.py`
 - `app/test/unit/account_cutover_gate_test.dart`
-- `desktop/macos/Desktop/Tests/AccountCutoverControlTests.swift`
 
 ## Path globs
 
@@ -50,7 +49,6 @@ migration-maintenance before product traffic.
 - `backend/utils/account_cutover/**`
 - `backend/routers/account_cutover.py`
 - `app/lib/services/account_cutover/**`
-- `desktop/macos/Desktop/Sources/AccountCutover/**`
 
 ## PR rule
 

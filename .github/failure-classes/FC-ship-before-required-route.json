@@ -12,10 +12,7 @@
     10610
   ],
   "scope_hints": [
-    ".github/workflows/desktop_windows_release.yml",
     ".github/scripts/probe_windows_update_feed.py",
-    "desktop/windows/src/main/updater.ts",
-    "desktop/windows/src/main/windowsUpdateFeed.ts",
     "backend/routers/updates.py"
   ],
   "status": "dormant",

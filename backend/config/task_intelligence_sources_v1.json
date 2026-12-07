@@ -244,6 +244,17 @@
       "writer_anchors": []
     },
     {
+      "id": "recurrence",
+      "policy_class": "shared_capture_policy",
+      "owner_paths": [
+        "backend/utils/task_intelligence/workstream_association.py",
+        "backend/database/recurrence_inbox.py",
+        "backend/models/memory_recurrence.py"
+      ],
+      "test_adapter": "direct_command_contract",
+      "writer_anchors": []
+    },
+    {
       "id": "integrations",
       "policy_class": "direct_command",
       "owner_paths": [

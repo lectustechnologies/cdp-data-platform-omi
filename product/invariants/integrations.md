@@ -27,18 +27,9 @@ via a functional probe.
 
 - Philosophy + checklist are the contract. Prefer functional-probe and harness
   tests when adding connectors.
-- Checklist: [`desktop/macos/docs/connector-checklist.md`](../../desktop/macos/docs/connector-checklist.md)
 
 ## Path globs
 
-- `desktop/macos/docs/integrations-philosophy.md`
-- `desktop/macos/docs/connector-checklist.md`
-- `desktop/macos/docs/cloud-connectors-roadmap.md`
-- `desktop/macos/Desktop/Sources/**/*Connector*`
-- `desktop/macos/Desktop/Sources/**/*CloudConnector*`
-- `desktop/macos/Desktop/Sources/**/MemoryExport*`
-- `desktop/macos/Desktop/Sources/**/MemoryBank*`
-- `desktop/macos/Desktop/Sources/**/*ReaderService*`
 
 ## PR rule
 
@@ -46,4 +37,3 @@ Name `INV-INT-1` in the PR body if you touch the path globs above.
 
 ## Canonical docs (do not duplicate)
 
-- [`desktop/macos/docs/integrations-philosophy.md`](../../desktop/macos/docs/integrations-philosophy.md)
