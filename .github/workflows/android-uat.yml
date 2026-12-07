@@ -162,8 +162,20 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Check Firebase App Distribution config
+        id: firebase_dist
+        env:
+          FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          FIREBASE_APP_DISTRIBUTION_SA_JSON: ${{ secrets.FIREBASE_APP_DISTRIBUTION_SA_JSON }}
+        run: |
+          if [ -n "${FIREBASE_ANDROID_APP_ID:-}" ] && [ -n "${FIREBASE_APP_DISTRIBUTION_SA_JSON:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Distribute via Firebase App Distribution (optional)
-        if: ${{ secrets.FIREBASE_ANDROID_APP_ID != '' && secrets.FIREBASE_APP_DISTRIBUTION_SA_JSON != '' }}
+        if: steps.firebase_dist.outputs.enabled == 'true'
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
           appId: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
