@@ -37,6 +37,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -336,6 +337,7 @@ def run_git(
     *,
     check: bool = True,
     stream_progress: bool = False,
+    input_bytes: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """Execute a git command inside `repo_root` returning raw bytes stdout/stderr."""
     cmd = ["git", "--no-pager", *args]
@@ -345,6 +347,7 @@ def run_git(
         proc = subprocess.run(
             cmd,
             cwd=repo_root,
+            input=input_bytes,
             capture_output=True,
             check=False,
         )
@@ -441,7 +444,11 @@ def ensure_readonly_client_remote(config: SyncConfig) -> str:
 
 
 def check_worktree_state(config: SyncConfig) -> tuple[str, bool]:
-    """Inspect current HEAD and ensure working tree is clean for live sync branch creation."""
+    """Inspect current HEAD and working-tree cleanliness without switching branches.
+
+    Live execution uses an isolated temporary Git worktree, so uncommitted edits
+    in the user's main working directory remain untouched and are never staged.
+    """
     proc = run_git(config.repo_root, ["symbolic-ref", "--short", "-q", "HEAD"], check=False)
     current_branch = (
         proc.stdout.decode("utf-8", errors="replace").strip()
@@ -451,12 +458,6 @@ def check_worktree_state(config: SyncConfig) -> tuple[str, bool]:
 
     status_out = run_git_text(config.repo_root, ["status", "--porcelain"])
     is_clean = len(status_out.strip()) == 0
-    if not is_clean and not config.dry_run:
-        raise SyncError(
-            "Working tree has uncommitted or untracked changes. Commit or stash your "
-            f"changes before creating a sync branch from '{config.target_remote}/{config.target_branch}' "
-            "(or pass --dry-run to preview)."
-        )
     return current_branch, is_clean
 
 
@@ -531,16 +532,73 @@ def resolve_sync_branch_name(config: SyncConfig) -> str:
     return candidate
 
 
-def prepare_sync_branch(
+class IsolatedSyncWorktree:
+    """Manage a temporary Git worktree for `sync_branch` without touching main HEAD."""
+
+    def __init__(
+        self,
+        repo_root: Path,
+        *,
+        sync_branch: str,
+        base_sha: str,
+        target_remote_ref: str,
+    ) -> None:
+        self.repo_root = repo_root
+        self.sync_branch = sync_branch
+        self.base_sha = base_sha
+        self.target_remote_ref = target_remote_ref
+        self.worktree_dir: Path | None = None
+
+    def __enter__(self) -> Path:
+        wt_path = Path(tempfile.mkdtemp(prefix="omi-sync-wt-"))
+        self.worktree_dir = wt_path
+        try:
+            run_git(
+                self.repo_root,
+                ["worktree", "add", "-b", self.sync_branch, str(wt_path), self.base_sha],
+            )
+            head_sha = run_git_text(wt_path, ["rev-parse", "HEAD"])
+            if head_sha != self.base_sha:
+                raise SyncError(
+                    f"Sync branch '{self.sync_branch}' HEAD ({head_sha}) does not match "
+                    f"'{self.target_remote_ref}' ({self.base_sha})."
+                )
+        except Exception:
+            self._cleanup()
+            raise
+        return wt_path
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self._cleanup()
+
+    def _cleanup(self) -> None:
+        wt_path = self.worktree_dir
+        if wt_path is None:
+            return
+        try:
+            run_git(
+                self.repo_root,
+                ["worktree", "remove", "--force", str(wt_path)],
+                check=False,
+            )
+        finally:
+            if wt_path.exists():
+                shutil.rmtree(wt_path, ignore_errors=True)
+            run_git(self.repo_root, ["worktree", "prune"], check=False)
+            self.worktree_dir = None
+
+
+def resolve_target_base_and_branch(
     config: SyncConfig,
     *,
     target_remote_ref: str,
 ) -> tuple[str, str]:
-    """Create a dedicated sync branch directly from `<target_remote>/<target_branch>`.
-
-    Never checks out, modifies, or fast-forwards local `main`.
-    Returns `(target_commit_sha, sync_branch_name)`.
-    """
+    """Resolve `<target_remote>/<target_branch>` SHA and validate a new sync branch name."""
     remote_proc = run_git(
         config.repo_root,
         ["rev-parse", "--verify", f"{target_remote_ref}^{{commit}}"],
@@ -549,22 +607,8 @@ def prepare_sync_branch(
     if remote_proc.returncode != 0:
         raise SyncError(f"Target remote ref '{target_remote_ref}' is unavailable.")
     remote_sha = remote_proc.stdout.decode("utf-8", errors="replace").strip()
-
     sync_branch = resolve_sync_branch_name(config)
-    if config.dry_run:
-        return remote_sha, sync_branch
-
-    run_git(
-        config.repo_root,
-        ["checkout", "-b", sync_branch, remote_sha],
-    )
-    head_sha = run_git_text(config.repo_root, ["rev-parse", "HEAD"])
-    if head_sha != remote_sha:
-        raise SyncError(
-            f"Sync branch '{sync_branch}' HEAD ({head_sha}) does not match "
-            f"'{target_remote_ref}' ({remote_sha})."
-        )
-    return head_sha, sync_branch
+    return remote_sha, sync_branch
 
 
 def compute_merge_base(
@@ -937,8 +981,10 @@ def classify_and_merge(
     target_files: dict[str, str],
     target_modes: dict[str, str],
     target_dirs: set[str],
+    work_root: Path | None = None,
 ) -> None:
     """Apply selective sync rules and three-way merges onto the dedicated sync branch."""
+    effective_root = work_root if work_root is not None else config.repo_root
     skipped_folders_set: set[str] = set()
     client_ref = f"{report.client_remote}/{report.client_branch}"
     total_entries = len(entries)
@@ -1116,12 +1162,12 @@ def classify_and_merge(
                     ours_bytes = base_bytes
                     content_changed = merged_bytes != ours_bytes
                     if not config.dry_run:
-                        write_crlf = detect_disk_crlf(config.repo_root, target_path, base_bytes)
+                        write_crlf = detect_disk_crlf(effective_root, target_path, base_bytes)
                 else:
                     base_bytes = blobs.read(base_sha)
                     theirs_bytes = blobs.read(theirs_sha)
                     ours_bytes, write_crlf = read_target_ours_canonical(
-                        config.repo_root,
+                        effective_root,
                         blobs=blobs,
                         ours_sha=ours_sha,
                         rel_path=target_path,
@@ -1191,7 +1237,7 @@ def classify_and_merge(
                     report.dry_run_diffs[target_path] = "\n".join(diff_parts) + "\n"
             else:
                 if content_changed:
-                    dest_file = config.repo_root / target_path
+                    dest_file = effective_root / target_path
                     out_bytes = (
                         convert_lf_to_crlf(merged_bytes) if write_crlf else merged_bytes
                     )
@@ -1199,7 +1245,7 @@ def classify_and_merge(
 
                 mode_error: str | None = None
                 if mode_changed or (content_changed and desired_mode == "100755"):
-                    mode_error = apply_file_mode(config.repo_root, target_path, desired_mode)
+                    mode_error = apply_file_mode(effective_root, target_path, desired_mode)
 
                 if mode_error is not None:
                     report.files_requiring_manual_review.append(
@@ -1262,19 +1308,25 @@ def _parse_porcelain_paths(status_output: str) -> list[str]:
     return paths
 
 
-def commit_sync_changes(config: SyncConfig, report: SyncReport) -> tuple[str, str]:
+def commit_sync_changes(
+    config: SyncConfig,
+    report: SyncReport,
+    *,
+    work_root: Path | None = None,
+) -> tuple[str, str]:
     """Stage only sync-modified files and create a commit on the sync branch.
 
     Returns `(commit_hash, commit_status)`. Never creates an empty commit or
     stages unrelated files.
     """
+    effective_root = work_root if work_root is not None else config.repo_root
     if report.merge_conflicts:
         return "", "skipped (merge conflicts)"
     if not report.files_successfully_merged:
         return "", "skipped (no changes)"
 
     allowed_paths = set(report.files_successfully_merged)
-    status_proc = run_git(config.repo_root, ["status", "--porcelain", "-z"])
+    status_proc = run_git(effective_root, ["status", "--porcelain", "-z"])
     dirty_paths = _parse_porcelain_paths(
         status_proc.stdout.decode("utf-8", errors="surrogateescape")
     )
@@ -1292,9 +1344,19 @@ def commit_sync_changes(config: SyncConfig, report: SyncReport) -> tuple[str, st
     if not staged_targets:
         return "", "skipped (no changes)"
 
-    run_git(config.repo_root, ["add", "--", *staged_targets])
+    pathspec_bytes = (
+        b"\x00".join(
+            path.encode("utf-8", errors="surrogateescape") for path in staged_targets
+        )
+        + b"\x00"
+    )
+    run_git(
+        effective_root,
+        ["add", "--pathspec-from-file=-", "--pathspec-file-nul"],
+        input_bytes=pathspec_bytes,
+    )
 
-    diff_cached = run_git(config.repo_root, ["diff", "--cached", "--quiet"], check=False)
+    diff_cached = run_git(effective_root, ["diff", "--cached", "--quiet"], check=False)
     if diff_cached.returncode == 0:
         return "", "skipped (no changes)"
     if diff_cached.returncode not in {0, 1}:
@@ -1302,17 +1364,23 @@ def commit_sync_changes(config: SyncConfig, report: SyncReport) -> tuple[str, st
         raise SyncError(f"Failed to inspect staged sync changes: {stderr}")
 
     commit_msg = report.suggested_commit_message
-    run_git(config.repo_root, ["commit", "-m", commit_msg])
-    commit_hash = run_git_text(config.repo_root, ["rev-parse", "HEAD"])
+    run_git(effective_root, ["commit", "-m", commit_msg])
+    commit_hash = run_git_text(effective_root, ["rev-parse", "HEAD"])
     return commit_hash, "committed"
 
 
-def push_sync_branch(config: SyncConfig, report: SyncReport) -> tuple[str, str]:
+def push_sync_branch(
+    config: SyncConfig,
+    report: SyncReport,
+    *,
+    work_root: Path | None = None,
+) -> tuple[str, str]:
     """Push the committed sync branch to `config.target_remote` without force.
 
     Never pushes to `config.target_branch` (`main`) or `report.client_remote`.
     Returns `(push_status, push_error)`.
     """
+    effective_root = work_root if work_root is not None else config.repo_root
     if not report.sync_branch or report.sync_branch in {
         config.target_branch,
         f"refs/heads/{config.target_branch}",
@@ -1325,7 +1393,7 @@ def push_sync_branch(config: SyncConfig, report: SyncReport) -> tuple[str, str]:
             f"Refusing to push to client upstream remote '{report.client_remote}'."
         )
 
-    current_head = run_git_text(config.repo_root, ["symbolic-ref", "--short", "HEAD"])
+    current_head = run_git_text(effective_root, ["symbolic-ref", "--short", "HEAD"])
     if current_head != report.sync_branch:
         raise SyncError(
             f"Safety guard triggered before push: HEAD is '{current_head}', "
@@ -1337,7 +1405,7 @@ def push_sync_branch(config: SyncConfig, report: SyncReport) -> tuple[str, str]:
 
     refspec = f"refs/heads/{report.sync_branch}:refs/heads/{report.sync_branch}"
     proc = run_git(
-        config.repo_root,
+        effective_root,
         ["push", "-u", config.target_remote, refspec],
         check=False,
     )
@@ -1397,7 +1465,7 @@ def sync_client_main(config: SyncConfig) -> tuple[int, SyncReport]:
     target_remote_ref = f"{config.target_remote}/{config.target_branch}"
 
     log_progress(config, "[4/5] Creating/validating sync branch from origin/main and analyzing net Client changes...")
-    target_sha, sync_branch = prepare_sync_branch(
+    target_sha, sync_branch = resolve_target_base_and_branch(
         config,
         target_remote_ref=target_remote_ref,
     )
@@ -1444,62 +1512,89 @@ def sync_client_main(config: SyncConfig) -> tuple[int, SyncReport]:
         f"    Common ancestor {merge_base[:10]} -> {len(entries)} changed file(s) across {commits_count} Client commit(s).",
     )
 
-    untracked_before = get_untracked_paths(config.repo_root)
-
-    classify_and_merge(
-        config,
-        report,
-        entries=entries,
-        target_files=target_files,
-        target_modes=target_modes,
-        target_dirs=target_dirs,
-    )
-
-    commit_msg, pr_title, pr_body = build_pr_preparation(report)
-    report.suggested_commit_message = commit_msg
-    report.suggested_pr_title = pr_title
-    report.suggested_pr_body = pr_body
     origin_url = run_git_text(config.repo_root, ["remote", "get-url", config.target_remote], check=False)
-    report.pr_url = build_github_pr_url(
-        origin_url or config.target_url,
-        config.target_branch,
-        report.sync_branch,
-    )
 
-    log_progress(config, "[5/5] Verifying safety guards, committing, and pushing sync branch...")
     if config.dry_run:
+        classify_and_merge(
+            config,
+            report,
+            entries=entries,
+            target_files=target_files,
+            target_modes=target_modes,
+            target_dirs=target_dirs,
+            work_root=config.repo_root,
+        )
+        commit_msg, pr_title, pr_body = build_pr_preparation(report)
+        report.suggested_commit_message = commit_msg
+        report.suggested_pr_title = pr_title
+        report.suggested_pr_body = pr_body
+        report.pr_url = build_github_pr_url(
+            origin_url or config.target_url,
+            config.target_branch,
+            report.sync_branch,
+        )
+        log_progress(config, "[5/5] Verifying safety guards, committing, and pushing sync branch...")
         report.commit_status = "skipped (dry-run)"
         report.push_status = "skipped (dry-run)"
         return EXIT_OK, report
 
-    untracked_after = get_untracked_paths(config.repo_root)
-    created_paths = sorted(untracked_after - untracked_before)
-    if created_paths:
-        raise SyncError(
-            "Safety guard triggered: unexpected untracked files/folders were created: "
-            + ", ".join(created_paths)
+    with IsolatedSyncWorktree(
+        config.repo_root,
+        sync_branch=sync_branch,
+        base_sha=target_sha,
+        target_remote_ref=target_remote_ref,
+    ) as wt_root:
+        untracked_before = get_untracked_paths(wt_root)
+
+        classify_and_merge(
+            config,
+            report,
+            entries=entries,
+            target_files=target_files,
+            target_modes=target_modes,
+            target_dirs=target_dirs,
+            work_root=wt_root,
         )
 
-    if report.merge_conflicts:
-        report.commit_status = "skipped (merge conflicts)"
-        report.push_status = "skipped (merge conflicts)"
-        return EXIT_CONFLICTS, report
+        commit_msg, pr_title, pr_body = build_pr_preparation(report)
+        report.suggested_commit_message = commit_msg
+        report.suggested_pr_title = pr_title
+        report.suggested_pr_body = pr_body
+        report.pr_url = build_github_pr_url(
+            origin_url or config.target_url,
+            config.target_branch,
+            report.sync_branch,
+        )
 
-    commit_hash, commit_status = commit_sync_changes(config, report)
-    report.commit_hash = commit_hash
-    report.commit_status = commit_status
-    if commit_hash:
-        report.commit_message = report.suggested_commit_message
+        log_progress(config, "[5/5] Verifying safety guards, committing, and pushing sync branch...")
+        untracked_after = get_untracked_paths(wt_root)
+        created_paths = sorted(untracked_after - untracked_before)
+        if created_paths:
+            raise SyncError(
+                "Safety guard triggered: unexpected untracked files/folders were created: "
+                + ", ".join(created_paths)
+            )
 
-    if not commit_hash:
-        report.push_status = "skipped (no changes)"
-        return EXIT_OK, report
+        if report.merge_conflicts:
+            report.commit_status = "skipped (merge conflicts)"
+            report.push_status = "skipped (merge conflicts)"
+            return EXIT_CONFLICTS, report
 
-    push_status, push_error = push_sync_branch(config, report)
-    report.push_status = push_status
-    report.push_error = push_error
-    if push_status == "failed":
-        return EXIT_ERROR, report
+        commit_hash, commit_status = commit_sync_changes(config, report, work_root=wt_root)
+        report.commit_hash = commit_hash
+        report.commit_status = commit_status
+        if commit_hash:
+            report.commit_message = report.suggested_commit_message
+
+        if not commit_hash:
+            report.push_status = "skipped (no changes)"
+            return EXIT_OK, report
+
+        push_status, push_error = push_sync_branch(config, report, work_root=wt_root)
+        report.push_status = push_status
+        report.push_error = push_error
+        if push_status == "failed":
+            return EXIT_ERROR, report
 
     return EXIT_OK, report
 
@@ -1616,6 +1711,7 @@ def format_report(report: SyncReport, *, max_diff_files: int = DEFAULT_MAX_DIFF_
     lines.extend(
         [
             "\nCommit & Push Status:",
+            f"  Original branch    : {report.started_on_branch} (preserved; never switched)",
             f"  Sync branch        : {report.sync_branch} (from {report.target_remote}/{report.target_branch})",
             f"  Client commit      : {report.client_commit}",
             f"  Our main commit    : {report.target_commit}",

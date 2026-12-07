@@ -87,6 +87,34 @@ def git_mode(repo: Path, rel_path: str) -> str:
     return out.split()[0] if out else ""
 
 
+def branch_file_text(repo: Path, branch: str, rel_path: str) -> str:
+    """Read a file's text content directly from `refs/heads/<branch>`."""
+    return git(repo, "show", f"refs/heads/{branch}:{rel_path}").stdout
+
+
+def branch_file_bytes(repo: Path, branch: str, rel_path: str) -> bytes:
+    """Read raw bytes directly from `refs/heads/<branch>` without CRLF translation."""
+    proc = subprocess.run(
+        ["git", *GIT_ISOLATION, "cat-file", "blob", f"refs/heads/{branch}:{rel_path}"],
+        cwd=repo,
+        env=clean_git_env(),
+        capture_output=True,
+        check=True,
+    )
+    return proc.stdout
+
+
+def branch_has_path(repo: Path, branch: str, rel_path: str) -> bool:
+    """Return True if `rel_path` exists in `refs/heads/<branch>`."""
+    return bool(git(repo, "ls-tree", "-r", f"refs/heads/{branch}", "--", rel_path).stdout.strip())
+
+
+def branch_mode(repo: Path, branch: str, rel_path: str) -> str:
+    """Return the Git tree mode (`100644`, `100755`, etc.) on `refs/heads/<branch>`."""
+    out = git(repo, "ls-tree", f"refs/heads/{branch}", "--", rel_path).stdout.strip()
+    return out.split()[0] if out else ""
+
+
 class SelectiveClientToMainSyncTests(unittest.TestCase):
     """Verify selective Client sync onto dedicated sync branches across all scenarios."""
 
@@ -195,10 +223,12 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         data = json.loads(proc.stdout)
 
+        # Main working tree MUST remain on original feature branch (never switched to sync branch)
         self.assertEqual(
             git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
-            "sync/test-run-1",
+            "feature/other-work",
         )
+        self.assertTrue((self.local_repo / "feature_branch_only.txt").exists())
         self.assertEqual(data["started_on_branch"], "feature/other-work")
         self.assertEqual(data["applied_to_branch"], "sync/test-run-1")
         self.assertEqual(data["sync_branch"], "sync/test-run-1")
@@ -221,30 +251,34 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
             git(self.local_repo, "rev-parse", "feature/other-work").stdout.strip(),
             feature_sha_before,
         )
-        self.assertFalse((self.local_repo / "feature_branch_only.txt").exists())
+        # Main working directory files were NOT modified by the sync
+        self.assertEqual(
+            (self.local_repo / "app/config.py").read_text(encoding="utf-8"),
+            "line1 = 1\nline2 = 2\nline3 = 3\nline4 = 4\nline5 = 5\n",
+        )
 
         # Test 1: Existing file modified by Client -> integrated on sync branch
         self.assertEqual(
-            (self.local_repo / "app/config.py").read_text(encoding="utf-8"),
+            branch_file_text(self.local_repo, "sync/test-run-1", "app/config.py"),
             "line1 = 1\nline2 = 20\nline3 = 3\nline4 = 4\nline5 = 5\n",
         )
         # Test 2 & 3: New Client file & folder NOT created on sync branch
-        self.assertFalse((self.local_repo / "app/client_only.py").exists())
-        self.assertFalse((self.local_repo / "new_client_module").exists())
+        self.assertFalse(branch_has_path(self.local_repo, "sync/test-run-1", "app/client_only.py"))
+        self.assertFalse(branch_has_path(self.local_repo, "sync/test-run-1", "new_client_module"))
         # Test 4: File deleted by Client is preserved on sync branch
-        self.assertTrue((self.local_repo / "shared/keep_me.py").exists())
+        self.assertTrue(branch_has_path(self.local_repo, "sync/test-run-1", "shared/keep_me.py"))
         # Test 5: Both branches modified different lines -> both preserved
         self.assertEqual(
-            (self.local_repo / "shared/common.py").read_text(encoding="utf-8"),
+            branch_file_text(self.local_repo, "sync/test-run-1", "shared/common.py"),
             "a = 100  # fork custom\nb = 2\nc = 3\nd = 4\ne = 5\nf = 600  # upstream fix\n",
         )
-        # Changes are automatically committed and pushed to origin/<sync_branch>
+        # Changes are automatically committed on sync branch and pushed to origin/<sync_branch>
         self.assertEqual(git(self.local_repo, "status", "--porcelain").stdout.strip(), "")
         self.assertEqual(data["commit_status"], "committed")
         self.assertEqual(data["commit_message"], data["suggested_commit_message"])
         self.assertEqual(
             data["commit_hash"],
-            git(self.local_repo, "rev-parse", "HEAD").stdout.strip(),
+            git(self.local_repo, "rev-parse", "refs/heads/sync/test-run-1").stdout.strip(),
         )
         self.assertEqual(data["push_status"], "pushed")
         self.assertEqual(data["push_error"], "")
@@ -252,6 +286,8 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
             git(self.origin_remote_repo, "rev-parse", "refs/heads/sync/test-run-1").stdout.strip(),
             data["commit_hash"],
         )
+        # Temporary worktree was cleanly removed
+        self.assertEqual(len(git(self.local_repo, "worktree", "list", "--porcelain").stdout.strip().split("\n\n")), 1)
         # origin/main was NOT modified
         self.assertEqual(
             git(self.origin_remote_repo, "rev-parse", "refs/heads/main").stdout.strip(),
@@ -276,6 +312,10 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         rerun = self.run_cli("--sync-branch", "sync/test-run-2", "--json")
         self.assertEqual(rerun.returncode, 0, msg=rerun.stderr)
         rerun_data = json.loads(rerun.stdout)
+        self.assertEqual(
+            git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
+            "feature/other-work",
+        )
         self.assertEqual(rerun_data["files_successfully_merged"], [])
         self.assertEqual(
             sorted(rerun_data["files_already_up_to_date"]),
@@ -294,6 +334,7 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
             git(self.local_repo, "rev-parse", "refs/heads/main").stdout.strip(),
             local_main_sha_before,
         )
+        self.assertEqual(len(git(self.local_repo, "worktree", "list", "--porcelain").stdout.strip().split("\n\n")), 1)
 
     def test_6_overlapping_edits_report_conflict_without_overwriting(self) -> None:
         local_main_sha_before = git(self.local_repo, "rev-parse", "refs/heads/main").stdout.strip()
@@ -321,7 +362,7 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
 
         self.assertEqual(
             git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
-            "sync/conflict-check",
+            "feature/other-work",
         )
         self.assertEqual(
             git(self.local_repo, "rev-parse", "refs/heads/main").stdout.strip(),
@@ -332,7 +373,7 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         self.assertEqual(data["merge_conflicts"][0]["path"], "shared/conflict.py")
         # Conflicted file on sync branch must NOT be overwritten, and nothing committed/pushed
         self.assertEqual(
-            (self.local_repo / "shared/conflict.py").read_text(encoding="utf-8"),
+            branch_file_text(self.local_repo, "sync/conflict-check", "shared/conflict.py"),
             "mode = 'our-fork'\ntimeout = 10\n",
         )
         self.assertEqual(data["commit_hash"], "")
@@ -342,21 +383,32 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
             git(self.origin_remote_repo, "rev-parse", "--verify", "refs/heads/sync/conflict-check", check=False).returncode,
             0,
         )
+        self.assertEqual(len(git(self.local_repo, "worktree", "list", "--porcelain").stdout.strip().split("\n\n")), 1)
 
-    def test_7_uncommitted_changes_stop_safely(self) -> None:
+    def test_7_uncommitted_changes_in_main_worktree_are_preserved_and_not_staged(self) -> None:
         self.push_client_changes()
-        # Dirty file on feature/other-work -> live run must block without switching branches
+        # Dirty tracked + untracked files on feature/other-work must remain untouched & unstaged
         (self.local_repo / "app/config.py").write_text("dirty = True\n", encoding="utf-8")
+        (self.local_repo / "user_untracked.txt").write_text("keep me\n", encoding="utf-8")
 
-        proc = self.run_cli("--sync-branch", "sync/blocked")
-        self.assertEqual(proc.returncode, sync_mod.EXIT_ERROR)
-        self.assertIn("uncommitted", proc.stderr.lower())
+        proc = self.run_cli("--sync-branch", "sync/isolated-with-dirty-main", "--json")
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        data = json.loads(proc.stdout)
+
         self.assertEqual(
             git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
             "feature/other-work",
         )
         self.assertEqual((self.local_repo / "app/config.py").read_text(encoding="utf-8"), "dirty = True\n")
-        self.assertNotEqual(git(self.local_repo, "rev-parse", "--verify", "refs/heads/sync/blocked", check=False).returncode, 0)
+        self.assertEqual((self.local_repo / "user_untracked.txt").read_text(encoding="utf-8"), "keep me\n")
+        self.assertEqual(data["commit_status"], "committed")
+        self.assertEqual(data["push_status"], "pushed")
+        # User's unrelated dirty/untracked files were NOT committed on the sync branch
+        self.assertFalse(branch_has_path(self.local_repo, "sync/isolated-with-dirty-main", "user_untracked.txt"))
+        self.assertEqual(
+            branch_file_text(self.local_repo, "sync/isolated-with-dirty-main", "app/config.py"),
+            "line1 = 1\nline2 = 20\nline3 = 3\nline4 = 4\nline5 = 5\n",
+        )
 
     def test_8_dry_run_previews_sync_without_switching_branches_or_modifying_files(self) -> None:
         self.push_client_changes()
@@ -402,9 +454,10 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stderr)
         data = json.loads(ok_proc.stdout)
         self.assertTrue(data["sync_branch"].startswith("sync/client-main-"))
+        # Main working tree remained on `main` (never switched to the sync branch)
         self.assertEqual(
             git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
-            data["sync_branch"],
+            "main",
         )
         # Re-passing existing branch name fails cleanly
         dup_proc = self.run_cli("--sync-branch", data["sync_branch"], "--dry-run")
@@ -416,7 +469,8 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
             git(self.local_repo, "rev-parse", "refs/heads/main").stdout.strip(),
             diverged_main_sha,
         )
-        self.assertFalse((self.local_repo / "local_only_main.txt").exists())
+        self.assertTrue((self.local_repo / "local_only_main.txt").exists())
+        self.assertFalse(branch_has_path(self.local_repo, data["sync_branch"], "local_only_main.txt"))
 
     def test_upstream_rename_when_destination_missing_in_fork_flags_manual_review(self) -> None:
         git(self.client_work, "mv", "README.md", "README_CLIENT.md")
@@ -433,10 +487,10 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
 
         self.assertEqual(
             git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
-            "sync/rename-missing",
+            "feature/other-work",
         )
-        self.assertFalse((self.local_repo / "README_CLIENT.md").exists())
-        self.assertTrue((self.local_repo / "README.md").exists())
+        self.assertFalse(branch_has_path(self.local_repo, "sync/rename-missing", "README_CLIENT.md"))
+        self.assertTrue(branch_has_path(self.local_repo, "sync/rename-missing", "README.md"))
         review_pairs = {(item["path"], item.get("dst_path")) for item in data["files_requiring_manual_review"]}
         self.assertIn(("README.md", "README_CLIENT.md"), review_pairs)
         self.assertNotIn("README_CLIENT.md", data["new_client_files_skipped"])
@@ -466,9 +520,15 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         data = json.loads(proc.stdout)
 
-        # Both fork files must remain untouched
-        self.assertEqual((self.local_repo / "fork_only.txt").read_text(encoding="utf-8"), "private config\n")
-        self.assertEqual((self.local_repo / "shared/original_doc.txt").read_text(encoding="utf-8"), base_doc)
+        # Both fork files on the sync branch must remain untouched
+        self.assertEqual(
+            branch_file_text(self.local_repo, "sync/rename-conflict", "fork_only.txt"),
+            "private config\n",
+        )
+        self.assertEqual(
+            branch_file_text(self.local_repo, "sync/rename-conflict", "shared/original_doc.txt"),
+            base_doc,
+        )
         self.assertNotIn("fork_only.txt", data["files_successfully_merged"])
         review = [
             item
@@ -548,20 +608,20 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         self.assertEqual(data["new_client_files_skipped"], ["brand_new_client_only.py"])
         self.assertNotIn("legacy/removed_in_fork.py", data["new_client_files_skipped"])
 
-        # Excluded files untouched & fork-deleted file not recreated
+        # Excluded files untouched & fork-deleted file not recreated on sync branch
         self.assertEqual(
-            (self.local_repo / "config/protected.yaml").read_text(encoding="utf-8"),
+            branch_file_text(self.local_repo, "sync/exclude-test", "config/protected.yaml"),
             "key: fork-custom\n",
         )
         self.assertEqual(
-            (self.local_repo / "docs/fork_guide.md").read_text(encoding="utf-8"),
+            branch_file_text(self.local_repo, "sync/exclude-test", "docs/fork_guide.md"),
             "fork guide only\n",
         )
         self.assertEqual(
-            (self.local_repo / "scripts/build.lock").read_text(encoding="utf-8"),
+            branch_file_text(self.local_repo, "sync/exclude-test", "scripts/build.lock"),
             "lock=fork\n",
         )
-        self.assertFalse((self.local_repo / "legacy/removed_in_fork.py").exists())
+        self.assertFalse(branch_has_path(self.local_repo, "sync/exclude-test", "legacy/removed_in_fork.py"))
 
     def test_executable_mode_preservation_and_failure_fallback(self) -> None:
         # Base has three scripts: mode-only upgrade, content+mode upgrade, and already-exec edited
@@ -615,14 +675,16 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
             sorted(live_data["files_successfully_merged"]),
             ["scripts/already_exec.sh", "scripts/both.sh", "scripts/chmod_only.sh"],
         )
-        self.assertEqual(git_mode(self.local_repo, "scripts/chmod_only.sh"), "100755")
-        self.assertEqual(git_mode(self.local_repo, "scripts/both.sh"), "100755")
-        self.assertEqual(git_mode(self.local_repo, "scripts/already_exec.sh"), "100755")
+        self.assertEqual(
+            git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
+            "feature/other-work",
+        )
+        self.assertEqual(branch_mode(self.local_repo, "sync/chmod-live", "scripts/chmod_only.sh"), "100755")
+        self.assertEqual(branch_mode(self.local_repo, "sync/chmod-live", "scripts/both.sh"), "100755")
+        self.assertEqual(branch_mode(self.local_repo, "sync/chmod-live", "scripts/already_exec.sh"), "100755")
         self.assertEqual(live_data["files_requiring_manual_review"], [])
 
-        # Verify fallback: reset clean working tree first, then simulate mode-preservation failure
-        git(self.local_repo, "reset", "--hard", "HEAD")
-        git(self.local_repo, "checkout", "feature/other-work")
+        # Verify fallback: simulate mode-preservation failure in isolated worktree
         cfg = sync_mod.SyncConfig(
             repo_root=self.local_repo,
             client_url=str(self.client_remote_bundle),
@@ -667,8 +729,8 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         proc = self.run_cli("--sync-branch", "sync/crlf-check", "--json")
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
 
-        result_bytes = (self.local_repo / "app/win_crlf.txt").read_bytes()
-        self.assertEqual(result_bytes, b"line1\r\nline2 updated\r\nline3\r\n")
+        result_bytes = branch_file_bytes(self.local_repo, "sync/crlf-check", "app/win_crlf.txt")
+        self.assertEqual(result_bytes, b"line1\nline2 updated\nline3\n")
         self.assertNotIn(b"\r\r\n", result_bytes)
 
     def test_verify_target_url_https_and_ssh_equivalence(self) -> None:
@@ -727,16 +789,17 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
         self.assertEqual(data["push_status"], "failed")
         self.assertTrue(data["push_error"])
         self.assertIn("preserved", proc.stderr.lower())
-        # Local commit is preserved on the sync branch and working tree is clean
+        # Main working tree stays on feature/other-work; local commit is preserved on sync/push-fail
         self.assertEqual(
             git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
-            "sync/push-fail",
+            "feature/other-work",
         )
         self.assertEqual(
-            git(self.local_repo, "rev-parse", "HEAD").stdout.strip(),
+            git(self.local_repo, "rev-parse", "refs/heads/sync/push-fail").stdout.strip(),
             data["commit_hash"],
         )
         self.assertEqual(git(self.local_repo, "status", "--porcelain").stdout.strip(), "")
+        self.assertEqual(len(git(self.local_repo, "worktree", "list", "--porcelain").stdout.strip().split("\n\n")), 1)
         self.assertNotEqual(
             git(self.origin_remote_repo, "rev-parse", "--verify", "refs/heads/sync/push-fail", check=False).returncode,
             0,
@@ -778,12 +841,14 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
 
         def inject_unrelated_edit(*args, **kwargs):
             original_classify(*args, **kwargs)
-            (self.local_repo / "fork_only.txt").write_text("unrelated user edit\n", encoding="utf-8")
+            wt = kwargs["work_root"]
+            (wt / "fork_only.txt").write_text("unrelated user edit\n", encoding="utf-8")
 
         with mock.patch.object(sync_mod, "classify_and_merge", side_effect=inject_unrelated_edit):
             with self.assertRaises(sync_mod.SyncError) as ctx:
                 sync_mod.sync_client_main(cfg)
         self.assertIn("fork_only.txt", str(ctx.exception))
+        self.assertEqual(len(git(self.local_repo, "worktree", "list", "--porcelain").stdout.strip().split("\n\n")), 1)
         self.assertNotEqual(
             git(self.origin_remote_repo, "rev-parse", "--verify", "refs/heads/sync/unrelated-guard", check=False).returncode,
             0,
@@ -832,6 +897,85 @@ class SelectiveClientToMainSyncTests(unittest.TestCase):
             url,
         ):
             self.assertIn(expected, rendered)
+
+    def test_commit_sync_changes_handles_5100_paths_spaces_and_unicode(self) -> None:
+        wt_repo = self.root / "bulk_stage_repo"
+        init_repo(wt_repo)
+        git(wt_repo, "config", "core.quotepath", "false")
+
+        special_paths = [
+            "dir with spaces/my synced file.txt",
+            "docs/résumé_日本語.md",
+            "scripts/v1_(test)$file.py",
+        ]
+        bulk_paths = [f"bulk/sub_{i // 200}/file_{i:04d}.txt" for i in range(5100)]
+        all_paths = special_paths + bulk_paths
+
+        initial_files = {p: "v1\n" for p in all_paths}
+        write_and_commit(wt_repo, initial_files, "chore: seed 5103 files")
+
+        # Modify all 5,103 files on disk without staging
+        for p in all_paths:
+            (wt_repo / p).write_text("v2\n", encoding="utf-8", newline="\n")
+
+        cfg = sync_mod.SyncConfig(
+            repo_root=wt_repo,
+            client_url=str(self.client_remote_bundle),
+        )
+        report = sync_mod.SyncReport(
+            client_url=str(self.client_remote_bundle),
+            client_remote="client-upstream",
+            client_branch="main",
+            target_url=str(self.origin_remote_repo),
+            target_remote="origin",
+            target_branch="main",
+            sync_branch="main",
+            files_successfully_merged=all_paths,
+            suggested_commit_message="sync: merge upstream client-upstream/main into main",
+        )
+
+        commit_hash, commit_status = sync_mod.commit_sync_changes(cfg, report, work_root=wt_repo)
+        self.assertEqual(commit_status, "committed")
+        self.assertTrue(commit_hash)
+        self.assertEqual(git(wt_repo, "status", "--porcelain").stdout.strip(), "")
+        committed_files = git(wt_repo, "diff-tree", "--no-commit-id", "--name-only", "-r", commit_hash).stdout.splitlines()
+        self.assertEqual(len(committed_files), len(all_paths))
+        self.assertEqual(branch_file_text(wt_repo, "main", "dir with spaces/my synced file.txt"), "v2\n")
+        self.assertEqual(branch_file_text(wt_repo, "main", "docs/résumé_日本語.md"), "v2\n")
+
+    def test_staging_failure_prevents_commit_and_push(self) -> None:
+        self.push_client_changes()
+        cfg = sync_mod.SyncConfig(
+            repo_root=self.local_repo,
+            client_url=str(self.client_remote_bundle),
+            sync_branch="sync/stage-fail",
+        )
+        original_run_git = sync_mod.run_git
+
+        def fail_on_add(repo_root, args, **kwargs):
+            if args and args[0] == "add":
+                raise sync_mod.SyncError("simulated git add failure")
+            return original_run_git(repo_root, args, **kwargs)
+
+        with mock.patch.object(sync_mod, "run_git", side_effect=fail_on_add):
+            with self.assertRaises(sync_mod.SyncError) as ctx:
+                sync_mod.sync_client_main(cfg)
+        self.assertIn("simulated git add failure", str(ctx.exception))
+        # No commit was created on sync/stage-fail (still at origin/main) and nothing was pushed
+        origin_main_sha = git(self.origin_remote_repo, "rev-parse", "refs/heads/main").stdout.strip()
+        self.assertEqual(
+            git(self.local_repo, "rev-parse", "refs/heads/sync/stage-fail").stdout.strip(),
+            origin_main_sha,
+        )
+        self.assertNotEqual(
+            git(self.origin_remote_repo, "rev-parse", "--verify", "refs/heads/sync/stage-fail", check=False).returncode,
+            0,
+        )
+        self.assertEqual(len(git(self.local_repo, "worktree", "list", "--porcelain").stdout.strip().split("\n\n")), 1)
+        self.assertEqual(
+            git(self.local_repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
+            "feature/other-work",
+        )
 
 
 if __name__ == "__main__":
