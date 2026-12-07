@@ -127,9 +127,42 @@ jobs:
         run: |
           set -euo pipefail
           if [ -n "${ANDROID_UAT_KEYSTORE_BASE64:-}" ]; then
-            echo "$ANDROID_UAT_KEYSTORE_BASE64" | base64 -d > app/android/uat.jks
+            python3 - <<'PY'
+          import base64
+          import binascii
+          import os
+          from pathlib import Path
+
+          raw = "".join(os.environ["ANDROID_UAT_KEYSTORE_BASE64"].split())
+          pad = (-len(raw)) % 4
+          if pad == 3:
+              raise SystemExit(
+                  "::error::ANDROID_UAT_KEYSTORE_BASE64 is not valid base64. "
+                  "Generate with: base64 -i ~/omi-uat.jks | tr -d '\\n' | pbcopy"
+              )
+          try:
+              decoded = base64.b64decode(raw + ("=" * pad), validate=True)
+          except binascii.Error as exc:
+              raise SystemExit(
+                  f"::error::ANDROID_UAT_KEYSTORE_BASE64 could not be decoded ({exc}). "
+                  "Generate with: base64 -i ~/omi-uat.jks | tr -d '\\n' | pbcopy"
+              )
+          if not decoded:
+              raise SystemExit("::error::ANDROID_UAT_KEYSTORE_BASE64 decoded to an empty file.")
+          Path("app/android/uat.jks").write_bytes(decoded)
+          PY
+            for var_name in ANDROID_UAT_KEYSTORE_PASSWORD ANDROID_UAT_KEY_ALIAS ANDROID_UAT_KEY_PASSWORD; do
+              if [ -z "${!var_name:-}" ]; then
+                echo "::error::${var_name} secret must be set when ANDROID_UAT_KEYSTORE_BASE64 is set."
+                exit 1
+              fi
+            done
+            keytool -list \
+              -keystore app/android/uat.jks \
+              -storepass "${ANDROID_UAT_KEYSTORE_PASSWORD}" \
+              -alias "${ANDROID_UAT_KEY_ALIAS}" >/dev/null
             cat > app/android/key.properties <<EOF
-          storeFile=uat.jks
+          storeFile=${GITHUB_WORKSPACE}/app/android/uat.jks
           storePassword=${ANDROID_UAT_KEYSTORE_PASSWORD}
           keyAlias=${ANDROID_UAT_KEY_ALIAS}
           keyPassword=${ANDROID_UAT_KEY_PASSWORD}
