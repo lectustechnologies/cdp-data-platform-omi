@@ -1,6 +1,14 @@
 name: Build Android UAT APK
 
 on:
+  push:
+    branches:
+      - develop
+      - staging
+      - feat/android-apk-build
+    paths:
+      - 'app/**'
+      - '.github/workflows/android-uat.yml'
   workflow_dispatch:
     inputs:
       api_base_url:

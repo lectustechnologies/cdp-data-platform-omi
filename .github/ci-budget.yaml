@@ -3817,6 +3817,17 @@
       "owner": "Mobile / DevOps maintainers",
       "rationale": "Manual dispatch workflow for building and optionally distributing the Android UAT APK (0 PR/day impact).",
       "triggers": {
+        "push": {
+          "branches": [
+            "develop",
+            "staging",
+            "feat/android-apk-build"
+          ],
+          "paths": [
+            "app/**",
+            ".github/workflows/android-uat.yml"
+          ]
+        },
         "workflow_dispatch": {
           "inputs": {
             "api_base_url": {
