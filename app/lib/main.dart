@@ -133,9 +133,29 @@ import 'package:omi/utils/notification_channel_strings.dart';
 import 'package:omi/services/experiments/experimental_design.dart';
 
 /// Firebase parameters for the current flavor, resolved identically in every engine.
-FirebaseOptions _firebaseOptionsForFlavor() => Env.profile == AppEnvironmentProfile.localDev
-    ? local.DefaultFirebaseOptions.currentPlatform
-    : prod.DefaultFirebaseOptions.currentPlatform;
+FirebaseOptions _firebaseOptionsForFlavor() {
+  const defineApiKey = String.fromEnvironment('OMI_FIREBASE_API_KEY');
+  const defineAppId = String.fromEnvironment('OMI_FIREBASE_APP_ID');
+  const defineSenderId = String.fromEnvironment('OMI_FIREBASE_MESSAGING_SENDER_ID');
+  const defineProjectId = String.fromEnvironment('OMI_FIREBASE_PROJECT_ID');
+  const defineStorageBucket = String.fromEnvironment('OMI_FIREBASE_STORAGE_BUCKET');
+  if (Env.profile == AppEnvironmentProfile.uat &&
+      defineApiKey.isNotEmpty &&
+      defineAppId.isNotEmpty &&
+      defineSenderId.isNotEmpty &&
+      defineProjectId.isNotEmpty) {
+    return FirebaseOptions(
+      apiKey: defineApiKey,
+      appId: defineAppId,
+      messagingSenderId: defineSenderId,
+      projectId: defineProjectId,
+      storageBucket: defineStorageBucket.isEmpty ? null : defineStorageBucket,
+    );
+  }
+  return Env.profile == AppEnvironmentProfile.localDev
+      ? local.DefaultFirebaseOptions.currentPlatform
+      : prod.DefaultFirebaseOptions.currentPlatform;
+}
 
 /// The single Firebase entry point for every Flutter engine in the app.
 ///

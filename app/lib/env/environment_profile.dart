@@ -12,6 +12,14 @@ enum AppEnvironmentProfile {
     usesFirebaseAuthEmulator: true,
     allowsProductionData: false,
   ),
+  uat(
+    name: 'uat',
+    defaultApiBaseUrl: 'http://184.196.74.25:8000/',
+    firebaseProjectId: 'cdp-data-platform-t',
+    authCallbackScheme: 'omi-dev',
+    usesFirebaseAuthEmulator: false,
+    allowsProductionData: false,
+  ),
   localProd(
     name: 'local_prod',
     defaultApiBaseUrl: 'http://127.0.0.1:8000/',
@@ -63,7 +71,7 @@ enum AppEnvironmentProfile {
       (profile) => profile.name == requested,
       orElse: () => throw StateError(
         'Unknown OMI_APP_PROFILE "$requested". '
-        'Use local_dev, mobile_beta, or production.',
+        'Use local_dev, uat, mobile_beta, or production.',
       ),
     );
   }

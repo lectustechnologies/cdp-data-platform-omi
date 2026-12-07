@@ -7,6 +7,7 @@ import 'environment_profile.dart';
 abstract class Env {
   static const productionApiBaseUrl = 'https://api.omi.me/';
   static const _apiBaseUrlFromDefine = String.fromEnvironment('OMI_API_BASE_URL');
+  static const _firebaseProjectIdFromDefine = String.fromEnvironment('OMI_FIREBASE_PROJECT_ID');
   static const firebaseAuthEmulatorHost = String.fromEnvironment(
     'OMI_FIREBASE_AUTH_EMULATOR_HOST',
     defaultValue: '127.0.0.1',
@@ -153,21 +154,30 @@ abstract class Env {
     return servingApiBaseUrl ?? configuredProfile.defaultApiBaseUrl;
   }
 
+  static String effectiveFirebaseProjectId(AppEnvironmentProfile configuredProfile) {
+    if (configuredProfile == AppEnvironmentProfile.uat && _firebaseProjectIdFromDefine.isNotEmpty) {
+      return _firebaseProjectIdFromDefine;
+    }
+    return configuredProfile.firebaseProjectId;
+  }
+
   static void validateProfilePairing() {
     final productionFlavor = F.env == Environment.prod;
-    if (!productionFlavor && profile != AppEnvironmentProfile.localDev) {
+    final isDevFamilyProfile = profile == AppEnvironmentProfile.localDev || profile == AppEnvironmentProfile.uat;
+    if (!productionFlavor && !isDevFamilyProfile) {
       throw StateError('Profile ${profile.name} must be built with the prod flavor.');
     }
-    if (productionFlavor && profile == AppEnvironmentProfile.localDev) {
-      throw StateError('The prod flavor cannot use the local_dev profile.');
+    if (productionFlavor && isDevFamilyProfile) {
+      throw StateError('The prod flavor cannot use the ${profile.name} profile.');
     }
   }
 
   static void validateFirebaseProject({required String projectId, AppEnvironmentProfile? configuredProfile}) {
     final effectiveProfile = configuredProfile ?? profile;
-    if (projectId != effectiveProfile.firebaseProjectId) {
+    final expectedProjectId = effectiveFirebaseProjectId(effectiveProfile);
+    if (projectId != expectedProjectId) {
       throw StateError(
-        'Mobile profile ${effectiveProfile.name} requires Firebase project ${effectiveProfile.firebaseProjectId}, '
+        'Mobile profile ${effectiveProfile.name} requires Firebase project $expectedProjectId, '
         'but the app was initialized with $projectId.',
       );
     }
@@ -195,13 +205,13 @@ abstract class Env {
       return;
     }
 
-    if (effectiveProfile == AppEnvironmentProfile.localProd) {
-      if (releaseBuild) {
+    if (effectiveProfile == AppEnvironmentProfile.localProd || effectiveProfile == AppEnvironmentProfile.uat) {
+      if (effectiveProfile == AppEnvironmentProfile.localProd && releaseBuild) {
         throw StateError('Profile local_prod is only available in debug builds.');
       }
       final uri = Uri.tryParse(normalized);
       if (uri == null || uri.host.isEmpty || (uri.scheme != 'http' && uri.scheme != 'https')) {
-        throw StateError('Profile local_prod requires a valid http(s) API endpoint.');
+        throw StateError('Profile ${effectiveProfile.name} requires a valid http(s) API endpoint.');
       }
       return;
     }
