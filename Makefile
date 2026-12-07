@@ -38,7 +38,7 @@ CHAT_FIRST_E2E_ACTION ?= prepare
 CHAT_FIRST_E2E_CASE ?= enabled
 CHAT_FIRST_E2E_SECONDS ?= 86400
 
-.PHONY: setup setup-main setup-hooks setup-backend lane-backend lane-bootstrap preflight backend-ratchet-preflight runtime-image-source-closure runtime-image-smoke dev-check dev-up dev-status dev-summary dev-reset dev-reset-onboarding dev-down dev-restart dev-stripe-prices dev-logs dev-listen-probe dev-parity mobile-session mobile-verify dev dev-desktop dev-init dev-verify list-memory-scenarios seed-memory-scenario reset-memory-scenario desktop-run-local chat-first-e2e-fixture run-canonical-maintenance
+.PHONY: setup setup-main setup-hooks setup-backend lane-backend lane-bootstrap preflight backend-ratchet-preflight runtime-image-source-closure runtime-image-smoke dev-check dev-up dev-status dev-summary dev-reset dev-reset-onboarding dev-down dev-restart dev-stripe-prices dev-logs dev-listen-probe dev-parity mobile-session mobile-verify dev dev-desktop dev-init dev-verify list-memory-scenarios seed-memory-scenario reset-memory-scenario desktop-run-local chat-first-e2e-fixture run-canonical-maintenance sync-client-main
 
 # Baseline setup is deliberately limited to prerequisites that the default
 # pre-push gate may require; app and desktop runtime environments stay opt-in.
@@ -204,3 +204,8 @@ chat-first-e2e-fixture:
 
 run-canonical-maintenance:
 	$(PYTHON_RUNNER) scripts/dev-harness/run-canonical-maintenance.py "$(MAINTENANCE_USER)"
+
+# Selectively sync net upstream Client main changes into existing files on our `main` branch.
+# Use DRY_RUN=1 to preview eligible files and diffs without modifying the working tree.
+sync-client-main:
+	$(PYTHON_RUNNER) scripts/sync_client_main.py $(if $(filter 1,$(DRY_RUN)),--dry-run) $(ARGS)
