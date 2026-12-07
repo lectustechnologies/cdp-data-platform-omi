@@ -17,14 +17,9 @@
 
 ## Guard tests
 
-- `desktop/macos/Desktop/Tests/TasksStoreTaskPaginationTests.swift`
 
 ## Path globs
 
-- `desktop/macos/Desktop/Sources/MainWindow/Pages/TasksPage.swift`
-- `desktop/macos/Desktop/Sources/Rewind/Core/ActionItemStorage.swift`
-- `desktop/macos/Desktop/Sources/Stores/APIClient+Tasks.swift`
-- `desktop/macos/Desktop/Sources/Stores/TasksStore.swift`
 
 ## PR rule
 

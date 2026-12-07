@@ -6,10 +6,11 @@
   "canonical_prevention": "Persist content-free deletion intent before destructive cleanup, point-read that intent before admitting a client-bound create, acknowledge retired identities without processing, and resolve the producing local outbox row on that acknowledgement.",
   "canonical_prevention_artifact": [
     "backend/database/conversation_tombstones.py",
-    "backend/tests/unit/test_conversation_tombstones.py",
-    "desktop/macos/Desktop/Tests/LocalSegmentsFinalizationRetryTests.swift"
+    "backend/tests/unit/test_conversation_tombstones.py"
   ],
   "evidence_prs": [],
-  "scope_hints": ["backend/routers/developer.py", "desktop/macos/Desktop/Sources/ConversationFinalizationService.swift"],
+  "scope_hints": [
+    "backend/routers/developer.py"
+  ],
   "status": "open"
 }

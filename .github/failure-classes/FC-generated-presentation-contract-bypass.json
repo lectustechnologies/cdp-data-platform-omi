@@ -7,15 +7,12 @@
   "canonical_prevention_artifact": [
     "backend/utils/llm/meeting_notes_presentation.py",
     "backend/utils/llm/meeting_notes_validation.py",
-    "backend/tests/unit/test_conversation_notes_v2.py",
-    "desktop/macos/Desktop/Sources/MainWindow/Pages/ConversationSummarySelection.swift",
-    "desktop/macos/Desktop/Tests/ConversationSummarySelectionTests.swift"
+    "backend/tests/unit/test_conversation_notes_v2.py"
   ],
   "evidence_prs": [],
   "scope_hints": [
     "backend/utils/llm/conversation_processing.py",
-    "backend/utils/llm/meeting_notes_validation.py",
-    "desktop/macos/Desktop/Sources/MainWindow/Pages/ConversationSummarySelection.swift"
+    "backend/utils/llm/meeting_notes_validation.py"
   ],
   "status": "open"
 }

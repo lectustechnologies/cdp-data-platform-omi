@@ -47,9 +47,6 @@ Tests live in `__tests__/` beside the code (`vitest.config.mts`, jsdom, `@` →
 `src/`). Prefer pure logic in `src/lib/` and `src/hooks/`; reserve component
 rendering for behavior that only appears in the tree.
 
-## Parity With Desktop
+## Architecture Notes
 
-Not a port of `desktop/macos` and cannot be one — Rewind, Focus, Insights, the
-floating bar, Bluetooth pairing and local indexing need macOS capture APIs with
-no browser equivalent. Before porting a surface, check whether its data comes
-from a `backend/routers/` endpoint (portable) or local Swift storage (not).
+Rewind, Focus, Insights, the floating bar, and local indexing relied on native OS capture APIs with no browser equivalent. Before adding a surface, check whether its data comes from a `backend/routers/` endpoint.

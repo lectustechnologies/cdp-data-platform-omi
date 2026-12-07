@@ -68,8 +68,7 @@ approval wait, duration **unknown**.
 ### Where it lives
 
 Same local pattern as Codemagic's token on managed Macs:
-`~/.config/omi/` (see `desktop/macos/docs/release.md` sourcing
-`codemagic-env.sh`), files mode 600, never in git. Suggested names:
+`~/.config/omi/` (`codemagic-env.sh`), files mode 600, never in git. Suggested names:
 `asc-e2-key.p8`, with Key ID / Issuer ID in a sibling env file. If a later
 scheduled GitHub Action needs it, it goes in a **repository or environment
 secret** next to `CODEMAGIC_API_TOKEN` — not in `codemagic.yaml`'s

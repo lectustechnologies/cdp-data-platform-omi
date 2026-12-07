@@ -778,22 +778,14 @@ jobs:
         shell: bash
         run: git ls-files -- . ':!omi/**' ':!omiGlass/**' > /tmp/nightly-all-files.txt
 
-      - name: Select and assert pinned Xcode
-        run: desktop/macos/scripts/run-swift-ci.sh --select-toolchain
-
-      # Manifest flow coverage bootstraps the pinned Swift formatter. Share the
-      # desktop binary cache so a cold source build cannot consume the iOS
-      # compiler's job budget (16 minutes on PR #21488).
-      - name: Restore Swift formatter and linter tools
+      - name: Restore SwiftLint tool
         id: ios-swift-tools-cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/.cache/omi-swift-format/*/.build/release/swift-format
-            ~/.cache/omi-swiftlint/*/swiftlint
-          key: ${{ runner.os }}-desktop-swift-tools-v3-xcode266-${{ hashFiles('desktop/macos/scripts/swift-format-wrapper.sh', 'desktop/macos/scripts/swiftlint-wrapper.sh') }}
+          path: ~/.cache/omi-swiftlint/*/swiftlint
+          key: ${{ runner.os }}-ios-swiftlint-v1-${{ hashFiles('app/ios/scripts/swiftlint-wrapper.sh') }}
           restore-keys: |
-            ${{ runner.os }}-desktop-swift-tools-v3-xcode266-
+            ${{ runner.os }}-ios-swiftlint-v1-
 
       # The macOS-scoped selection includes desktop-beta-admission-firestore-
       # contention, whose run.sh needs backend/.venv or uv (the same fallback

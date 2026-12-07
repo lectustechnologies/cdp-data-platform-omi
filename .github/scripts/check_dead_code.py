@@ -59,7 +59,7 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_ROOT = SCRIPT_DIR.parent.parent
 DATA_DIR_REL = ".github/scripts/dead_code"
-AREAS = ("flutter", "backend", "agent", "windows")
+AREAS = ("flutter", "backend")
 
 FIX_HINT = "delete it, or add it to {allowlist} with a reason"
 
@@ -481,8 +481,6 @@ def scan_windows(root: Path) -> AreaScan:
 SCANNERS = {
     "flutter": scan_flutter,
     "backend": scan_backend,
-    "agent": scan_agent,
-    "windows": scan_windows,
 }
 
 

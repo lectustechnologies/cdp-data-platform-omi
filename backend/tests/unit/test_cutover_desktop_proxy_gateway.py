@@ -16,13 +16,132 @@ from llm_gateway.gateway.providers import OpenAICompatibleChatCompletionProvider
 from routers import desktop_proxy as proxy
 from utils.llm import desktop_gemini_gateway as bridge, vertex_pt_routing as ptr
 
+_SCREEN_TASK_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'screen_kind': {
+            'type': 'string',
+            'enum': ['open_conversation', 'open_email_or_document', 'list_or_overview', 'other'],
+        },
+        'tasks': {
+            'type': 'array',
+            'items': {
+                'type': 'object',
+                'properties': {
+                    'title': {'type': 'string', 'maxLength': 96},
+                    'description': {'type': 'string', 'maxLength': 64},
+                    'deadline': {'type': 'string', 'maxLength': 10},
+                    'priority': {'type': 'string', 'enum': ['high', 'medium', 'low'], 'maxLength': 40},
+                    'confidence': {'type': 'number'},
+                    'relation': {
+                        'type': 'string',
+                        'enum': ['new', 'duplicate', 'refines', 'completes'],
+                        'maxLength': 40,
+                    },
+                    'related_id': {'type': 'string', 'maxLength': 128},
+                    'evidence': {'type': 'string', 'maxLength': 0},
+                    'capture_kind': {
+                        'type': 'string',
+                        'description': 'Shared capture-policy fact',
+                        'enum': [
+                            'explicit_command',
+                            'clear_commitment',
+                            'direct_request',
+                            'inferred_next_step',
+                            'already_done',
+                        ],
+                        'maxLength': 40,
+                    },
+                    'owner': {
+                        'type': 'string',
+                        'description': 'Who owns the action',
+                        'enum': ['user', 'other', 'unknown'],
+                        'maxLength': 40,
+                    },
+                    'concrete_deliverable': {
+                        'type': 'boolean',
+                        'description': 'Whether the action has a concrete deliverable',
+                    },
+                    'public_broadcast': {
+                        'type': 'boolean',
+                        'description': 'True for an unowned public-channel request',
+                    },
+                    'direct_mention': {'type': 'boolean', 'description': 'True when the user was directly mentioned'},
+                    'ownership_confidence': {'type': 'number', 'description': 'Owner confidence 0.0-1.0'},
+                    'tags': {
+                        'type': 'array',
+                        'description': '1-3 relevant tags',
+                        'items': {'type': 'string', 'maxLength': 16},
+                        'maxItems': 3,
+                    },
+                    'source_category': {
+                        'type': 'string',
+                        'description': 'Where the task originated',
+                        'enum': [
+                            'direct_request',
+                            'self_generated',
+                            'calendar_driven',
+                            'reactive',
+                            'external_system',
+                            'other',
+                        ],
+                        'maxLength': 40,
+                    },
+                    'source_subcategory': {
+                        'type': 'string',
+                        'description': 'Specific origin within category',
+                        'enum': [
+                            'message',
+                            'meeting',
+                            'mention',
+                            'commitment',
+                            'idea',
+                            'reminder',
+                            'goal_subtask',
+                            'event_prep',
+                            'recurring',
+                            'deadline',
+                            'error',
+                            'notification',
+                            'observation',
+                            'project_tool',
+                            'alert',
+                            'documentation',
+                            'other',
+                        ],
+                        'maxLength': 40,
+                    },
+                },
+                'required': [
+                    'title',
+                    'description',
+                    'deadline',
+                    'priority',
+                    'confidence',
+                    'relation',
+                    'related_id',
+                    'evidence',
+                    'capture_kind',
+                    'owner',
+                    'concrete_deliverable',
+                    'public_broadcast',
+                    'direct_mention',
+                    'ownership_confidence',
+                    'tags',
+                    'source_category',
+                    'source_subcategory',
+                ],
+            },
+            'maxItems': 8,
+        },
+        'context_summary': {'type': 'string', 'maxLength': 96},
+        'current_activity': {'type': 'string', 'maxLength': 96},
+    },
+    'required': ['screen_kind', 'tasks', 'context_summary', 'current_activity'],
+}
+
 
 def screen_payload():
-    source = (
-        Path(__file__).resolve().parents[3]
-        / 'desktop/macos/Desktop/Sources/ProactiveAssistants/Assistants/TaskExtraction/ScreenTaskPrompt.swift'
-    ).read_text()
-    schema = json.loads(source.split('private static let schemaJSON = #"""', 1)[1].split('"""#', 1)[0])
     return {
         'systemInstruction': {'parts': [{'text': 'Invented test task extractor'}]},
         'contents': [
@@ -36,7 +155,7 @@ def screen_payload():
         ],
         'generationConfig': {
             'responseMimeType': 'application/json',
-            'responseSchema': schema,
+            'responseSchema': _SCREEN_TASK_SCHEMA,
             'maxOutputTokens': 2048,
             'thinkingConfig': {'thinkingLevel': 'low'},
         },

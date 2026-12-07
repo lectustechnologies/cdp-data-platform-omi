@@ -38,7 +38,6 @@ from scripts.select_backend_unit_tests import LEGACY_UNLISTED_TESTS, discover_un
 # missing from the list is an orphan even though the directory is "covered").
 WORKFLOW_COVERED_PREFIXES = {
     'testing/e2e/': ('backend-hermetic-e2e.yml', 'directory'),
-    'testing/contracts/': ('desktop-backend-contracts.yml', 'directory'),
 }
 
 # Excluded from CI by written policy (AGENTS.md Testing: live-service tests
@@ -51,6 +50,8 @@ POLICY_EXCLUDED_PREFIXES = {
 # On-demand harnesses deliberately outside every scheduled runner. Entries
 # must exist on disk; additions are a reviewed diff of this checker itself.
 MANUAL_ONLY_TESTS: dict[str, str] = {
+    'testing/contracts/test_desktop_backend_parity.py': 'contract suite retired with desktop-backend-contracts.yml; run manually',
+    'testing/contracts/test_knowledge_ledger_client_schema.py': 'contract suite retired with desktop-backend-contracts.yml; run manually',
     'testing/desktop_beta_admission/firestore_contention_test.py': 'on-demand Firestore emulator proof for Beta admission fence; no scheduled runner',
     'tests/container/test_parakeet_concurrency.py': 'on-demand GPU concurrency qualification; nightly GPU job retired',
     'tests/container/test_parakeet_contract.py': 'on-demand container dependency contract; nightly GPU job retired',

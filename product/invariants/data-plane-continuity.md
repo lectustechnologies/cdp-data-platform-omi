@@ -74,10 +74,8 @@ reuse a production-family identity.
 
 - `app/test/unit/env_test.dart` — production startup rejects non-canonical API
   routing; `local_prod` is rejected in release builds.
-- `desktop/macos/Desktop/Tests/APIClientRoutingTests.swift` — Stable remains
   production-routed; Beta resolves only its fixed development serving endpoints
   and production auth despite contaminated values.
-- `desktop/macos/Desktop/Tests/ExternalPreviewBuildTests.swift` — preview
   identities require signed backend metadata and fail closed.
 - `.github/scripts/check-mobile-production-routing.py` — exact production
   Codemagic assignments and no legacy beta/staging routing selector.
@@ -100,9 +98,6 @@ reuse a production-family identity.
 - `app/lib/firebase_options*.dart`
 - `app/android/**/google-services.json`
 - `app/ios/**/GoogleService-Info.plist`
-- `desktop/macos/Desktop/Sources/AppBuild.swift`
-- `desktop/macos/Desktop/Sources/DesktopBackendEnvironment.swift`
-- `desktop/macos/Desktop/Sources/GoogleService-Info*.plist`
 - `backend/charts/desktop-backend/**` (retired: this chart may not return)
 - `.github/workflows/gcp_*.yml` (retired: no GKE desktop-backend deployment authority may return)
 - `.github/workflows/desktop_backend_*.yml`

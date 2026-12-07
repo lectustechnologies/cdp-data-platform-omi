@@ -6,7 +6,7 @@ Read this before changing an `AGENTS.md`, adding a rule, or adding a check.
 
 - **Root `AGENTS.md`** — cross-component rules and the index, nothing else. It loads in
   every session for every task, so every line is paid for constantly.
-- **Component `AGENTS.md`** (`backend/`, `app/`, `desktop/macos/`, `.github/`,
+- **Component `AGENTS.md`** (`backend/`, `app/`, `.github/`,
   `web/admin/`, `omi/firmware/`) — that component's detail. Agents load the nearest one
   just-in-time.
 - **`.github/agent-docs/`** — reference an agent needs occasionally and can be pointed to, like

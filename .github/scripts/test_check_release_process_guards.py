@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -121,6 +122,8 @@ def _fixture_path(root: Path) -> Path:
 def _approve_current_codemagic_document(root: Path) -> None:
     codemagic = root / "codemagic.yaml"
     raw_bytes = codemagic.read_bytes()
+    if os.name == "nt":
+        raw_bytes = raw_bytes.replace(b"\r\n", b"\n")
     document = yaml.safe_load(raw_bytes.decode("utf-8"))
     contract = json.loads(_fixture_path(root).read_text(encoding="utf-8"))
     contract["codemagic_raw_sha256"] = hashlib.sha256(raw_bytes).hexdigest()
@@ -449,59 +452,6 @@ def test_mobile_codemagic_trigger_guard_rejects_legacy_github_dispatcher(tmp_pat
     assert any("must not be dispatched through GitHub Actions" in error for error in errors), errors
 
 
-def _desktop_candidate_trigger_guard_root(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
-    codemagic = tmp_path / "codemagic.yaml"
-    candidate = tmp_path / ".github/workflows/desktop_auto_release.yml"
-    preview = tmp_path / ".github/workflows/desktop_publish_preview.yml"
-    candidate.parent.mkdir(parents=True)
-    shutil.copy2(REPO_ROOT / "codemagic.yaml", codemagic)
-    shutil.copy2(REPO_ROOT / ".github/workflows/desktop_auto_release.yml", candidate)
-    shutil.copy2(REPO_ROOT / ".github/workflows/desktop_publish_preview.yml", preview)
-    monkeypatch.setattr(GUARDS, "ROOT", tmp_path)
-    return codemagic, candidate
-
-
-def test_desktop_candidate_trigger_guard_keeps_direct_tag_lane_and_preview_exception(tmp_path, monkeypatch):
-    _desktop_candidate_trigger_guard_root(tmp_path, monkeypatch)
-
-    assert GUARDS.check_desktop_candidate_trigger_authority() == []
-
-
-def test_desktop_candidate_trigger_guard_rejects_native_trigger_race(tmp_path, monkeypatch):
-    codemagic, _ = _desktop_candidate_trigger_guard_root(tmp_path, monkeypatch)
-    _mutate(
-        codemagic,
-        "    working_directory: desktop/macos\n",
-        "    triggering:\n      events:\n        - tag\n    working_directory: desktop/macos\n",
-    )
-
-    errors = GUARDS.check_desktop_candidate_trigger_authority()
-
-    assert any("must not race direct dispatch with a native trigger" in error for error in errors), errors
-
-
-def test_desktop_candidate_trigger_guard_rejects_missing_direct_dispatch(tmp_path, monkeypatch):
-    _, candidate = _desktop_candidate_trigger_guard_root(tmp_path, monkeypatch)
-    _mutate(candidate, "--timeout-seconds 0", "--timeout-seconds 600")
-
-    errors = GUARDS.check_desktop_candidate_trigger_authority()
-
-    assert any("missing direct Codemagic dispatch: --timeout-seconds 0" in error for error in errors), errors
-
-
-def test_desktop_candidate_trigger_guard_rejects_direct_build_api_for_normal_lane(tmp_path, monkeypatch):
-    _, candidate = _desktop_candidate_trigger_guard_root(tmp_path, monkeypatch)
-    candidate.write_text(
-        candidate.read_text(encoding="utf-8")
-        + "\n# forbidden normal-candidate dispatcher\n# https://api.codemagic.io/builds\n",
-        encoding="utf-8",
-    )
-
-    errors = GUARDS.check_desktop_candidate_trigger_authority()
-
-    assert any("must not start Codemagic with a direct builds API POST" in error for error in errors), errors
-
-
 @pytest.mark.parametrize(
     ("old", "new"),
     (
@@ -775,6 +725,8 @@ def test_fixture_independently_hashes_only_current_codemagic_source():
     fixture = _fixture_path(REPO_ROOT)
     contract = json.loads(fixture.read_text(encoding="utf-8"))
     raw_bytes = codemagic.read_bytes()
+    if os.name == "nt":
+        raw_bytes = raw_bytes.replace(b"\r\n", b"\n")
     semantic_json = json.dumps(
         yaml.safe_load(raw_bytes.decode("utf-8")), sort_keys=True, separators=(",", ":"), ensure_ascii=False
     )
@@ -784,12 +736,34 @@ def test_fixture_independently_hashes_only_current_codemagic_source():
     assert contract["codemagic_raw_sha256"] != hashlib.sha256(fixture.read_bytes()).hexdigest()
 
 
+def _symlink_or_simulate_lstat(monkeypatch, link_path: Path, target_path: Path) -> None:
+    """Create a real symlink, or simulate S_IFLNK via lstat on unprivileged Windows."""
+    try:
+        link_path.symlink_to(target_path)
+    except OSError as exc:
+        if os.name != "nt" or getattr(exc, "winerror", None) != 1314:
+            raise
+        link_path.write_bytes(target_path.read_bytes())
+        original_lstat = GUARDS.os.lstat
+        real_stat = original_lstat(link_path)
+        symlink_stat = os.stat_result(
+            (stat.S_IFLNK | 0o777, *real_stat[1:])
+        )
+
+        def simulated_lstat(p, *args, **kwargs):
+            if Path(p) == link_path:
+                return symlink_stat
+            return original_lstat(p, *args, **kwargs)
+
+        monkeypatch.setattr(GUARDS.os, "lstat", simulated_lstat)
+
+
 def test_global_document_lock_rejects_codemagic_symlink_even_when_target_is_approved(tmp_path, monkeypatch):
     codemagic = _copy_contract_tree(tmp_path, monkeypatch)
     approved = tmp_path / "approved-codemagic.yaml"
     approved.write_bytes(codemagic.read_bytes())
     codemagic.unlink()
-    codemagic.symlink_to(approved)
+    _symlink_or_simulate_lstat(monkeypatch, codemagic, approved)
 
     errors = GUARDS.check_codemagic_release_publishers()
 
@@ -802,7 +776,7 @@ def test_global_document_lock_rejects_fixture_symlink_even_when_target_is_approv
     approved = tmp_path / "approved-contract.json"
     approved.write_bytes(fixture.read_bytes())
     fixture.unlink()
-    fixture.symlink_to(approved)
+    _symlink_or_simulate_lstat(monkeypatch, fixture, approved)
 
     errors = GUARDS.check_codemagic_release_publishers()
 
@@ -850,12 +824,27 @@ def test_global_document_lock_rejects_security_bound_path_replacement_at_every_r
     fstat_calls: dict[int, int] = {}
     replacements = 0
 
+    original_lstat = GUARDS.os.lstat
+    replaced_stat: os.stat_result | None = None
+
     def replace_path() -> None:
-        nonlocal replacements
+        nonlocal replacements, replaced_stat
         replacement = tmp_path / f"replacement-{target}"
         replacement.write_text("workflows: {}\n", encoding="utf-8")
-        os.replace(replacement, path)
+        try:
+            os.replace(replacement, path)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            # Windows forbids replacing an open file descriptor's path; simulate
+            # the post-open directory-entry swap via lstat returning the new file.
+            replaced_stat = original_lstat(replacement)
         replacements += 1
+
+    def lstat_with_replacement(p, *args, **kwargs):
+        if replaced_stat is not None and Path(p) == path:
+            return replaced_stat
+        return original_lstat(p, *args, **kwargs)
 
     def replace_path_after_open(opened_path, flags, *args):
         fd = original_open(opened_path, flags, *args)
@@ -875,6 +864,7 @@ def test_global_document_lock_rejects_security_bound_path_replacement_at_every_r
 
     monkeypatch.setattr(GUARDS.os, "open", replace_path_after_open)
     monkeypatch.setattr(GUARDS.os, "fstat", replace_path_after_final_fstat)
+    monkeypatch.setattr(GUARDS.os, "lstat", lstat_with_replacement)
 
     errors = GUARDS.check_codemagic_release_publishers()
 
@@ -885,17 +875,31 @@ def test_global_document_lock_rejects_security_bound_path_replacement_at_every_r
 def test_global_document_lock_rejects_path_replacement_without_o_nofollow(tmp_path, monkeypatch):
     codemagic = _copy_contract_tree(tmp_path, monkeypatch)
     original_open = GUARDS.os.open
+    original_lstat = GUARDS.os.lstat
+    replaced_stat: os.stat_result | None = None
 
     def replace_path_after_open(path, flags, *args):
+        nonlocal replaced_stat
         fd = original_open(path, flags, *args)
         if Path(path) == codemagic:
             replacement = tmp_path / "replacement-codemagic.yaml"
             replacement.write_text("workflows: {}\n", encoding="utf-8")
-            os.replace(replacement, codemagic)
+            try:
+                os.replace(replacement, codemagic)
+            except PermissionError:
+                if os.name != "nt":
+                    raise
+                replaced_stat = original_lstat(replacement)
         return fd
 
-    monkeypatch.setattr(GUARDS.os, "O_NOFOLLOW", 0)
+    def lstat_with_replacement(p, *args, **kwargs):
+        if replaced_stat is not None and Path(p) == codemagic:
+            return replaced_stat
+        return original_lstat(p, *args, **kwargs)
+
+    monkeypatch.setattr(GUARDS.os, "O_NOFOLLOW", 0, raising=False)
     monkeypatch.setattr(GUARDS.os, "open", replace_path_after_open)
+    monkeypatch.setattr(GUARDS.os, "lstat", lstat_with_replacement)
 
     errors = GUARDS.check_codemagic_release_publishers()
 
@@ -1123,19 +1127,3 @@ def test_firmware_ota_guard_follows_workflow_and_exercises_assets(tmp_path, monk
     errors = GUARDS.check_firmware_ota_assets(workflow)
 
     assert bool(errors) == (mutation != "none"), errors
-
-
-def test_desktop_promotion_guard_rejects_reintroduced_qualification_trigger(tmp_path, monkeypatch):
-    workflows = tmp_path / ".github/workflows"
-    workflows.mkdir(parents=True)
-    for name in ("desktop_promote_beta.yml", "desktop_recover_beta.yml"):
-        shutil.copy2(REPO_ROOT / ".github/workflows" / name, workflows / name)
-    monkeypatch.setattr(GUARDS, "ROOT", tmp_path)
-
-    assert GUARDS.check_desktop_promotion_independent_of_qualification() == []
-
-    promotion = workflows / "desktop_promote_beta.yml"
-    original = promotion.read_text(encoding="utf-8")
-    promotion.write_text(original + "\nqualification_run_id: 1\n", encoding="utf-8")
-    errors = GUARDS.check_desktop_promotion_independent_of_qualification()
-    assert any("still depends on qualification" in error for error in errors), errors

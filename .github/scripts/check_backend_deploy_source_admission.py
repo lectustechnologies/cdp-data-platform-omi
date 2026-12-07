@@ -40,7 +40,7 @@ AUTO_SOURCE_ADMISSION_CONDITION = "\n".join(
 MANUAL_DEPLOY_CONDITION = "\n".join(
     (
         "github.ref == 'refs/heads/main' &&",
-        "(github.event.inputs.mode == 'deploy' || github.event.inputs.mode == 'build-only' || github.event.inputs.mode == 'workerd-image-only' || github.event.inputs.mode == 'workerd-install' || github.event.inputs.mode == 'workerd-rollback')",
+        "(github.event.inputs.mode == 'deploy' || github.event.inputs.mode == 'build-only')",
     )
 )
 MANUAL_TRAFFIC_REPAIR_CONDITION = "\n".join(
@@ -349,8 +349,6 @@ def validate_auto_workflow(text: str, root: Path = ROOT) -> list[str]:
                 "auto backend scope decision must publish an in-scope result",
             ),
             ("echo \"applies=false\" >> \"$GITHUB_OUTPUT\"", "auto backend scope decision must publish a no-op result"),
-            ("grep -Eq '^backend-go/' <<<\"$changed_files\"", "auto backend scope decision must select workerd source changes"),
-            ("echo \"workerd=true\" >> \"$GITHUB_OUTPUT\"", "auto backend scope decision must publish workerd source changes"),
             ("echo \"workerd=false\" >> \"$GITHUB_OUTPUT\"", "auto backend scope decision must publish workerd no-ops"),
             ("Green no-op", "auto backend scope decision must summarize green no-ops"),
         ):
@@ -522,59 +520,6 @@ def validate_auto_workflow(text: str, root: Path = ROOT) -> list[str]:
         if "needs.scope.outputs.workerd" in deploy_job:
             errors.append("auto backend deployment must not be triggered by workerd-only changes")
 
-    publish_job = mapping_block(text, "publish_workerd", 2)
-    if publish_job is None:
-        errors.append("auto backend deploy is missing its workerd image publishing job")
-    else:
-        for fragment, message in (
-            ("needs: [scope, admit_source]", "workerd publishing must depend on scope and source admission"),
-            ("if: needs.scope.outputs.workerd == 'true'", "workerd publishing must run only for workerd changes"),
-            (
-                "outputs:\n      image_digest: ${{ steps.publish.outputs.digest }}",
-                "workerd publishing must expose the pushed image digest",
-            ),
-            (
-                f"ref: {AUTO_ADMITTED_SHA}",
-                "workerd publishing must check out the admitted source SHA",
-            ),
-            (
-                "workload_identity_provider: projects/1031333818730/locations/global/workloadIdentityPools/omi-gha-deploy-dev/providers/github",
-                "workerd publishing must use the development workload identity provider",
-            ),
-            (
-                "service_account: omi-ci-deployer-dev@based-hardware-dev.iam.gserviceaccount.com",
-                "workerd publishing must use the development deployer identity",
-            ),
-            (
-                "docker build --platform linux/amd64 --tag \"$image\" --file backend-go/Dockerfile backend-go",
-                "workerd publishing must build the admitted backend-go image",
-            ),
-            ('docker push "$image"', "workerd publishing must push the image to the development registry"),
-            (
-                "gcloud container images describe \"$image\" --format='value(image_summary.digest)'",
-                "workerd publishing must resolve the registry image digest",
-            ),
-            ('echo "digest=$digest" >> "$GITHUB_OUTPUT"', "workerd publishing must publish the resolved digest"),
-            (
-                "Deployment: none; dev services were not changed.",
-                "workerd publishing must state that it does not deploy development services",
-            ),
-        ):
-            require_fragment(errors, publish_job, fragment, message)
-        if re.search(r"(?m)^        [\"']?(?:if|continue-on-error)[\"']?:", publish_job):
-            errors.append("workerd publishing steps must not be conditionally skipped or tolerated")
-        for fragment in (
-            "deploy-backend-stack",
-            "deploy-cloudrun",
-            "gcloud run",
-            "kubectl",
-            "helm upgrade",
-            "helm install",
-            "update-traffic",
-        ):
-            if fragment in publish_job:
-                errors.append(f"workerd image publishing must not deploy development services ({fragment})")
-
     if text.count(AUTO_PROOF_SHA) != 3:
         errors.append(
             "auto backend deploy must use workflow_run.head_sha only in scope decision and current-main admission guard"
@@ -585,7 +530,7 @@ def validate_auto_workflow(text: str, root: Path = ROOT) -> list[str]:
     allowed_github_sha = "ref: ${{ github.sha }}\n        path: .workflow-source"
     if "github.sha" in contract.replace(allowed_github_sha, ""):
         errors.append("auto backend deploy must not use github.sha after workflow_run admission")
-    if text.count(f"ref: {AUTO_ADMITTED_SHA}") != 2:
+    if text.count(f"ref: {AUTO_ADMITTED_SHA}") != 1:
         errors.append("auto backend deploy must check out the verified SHA before Firestore readiness")
     if "FIRESTORE_SOURCE_COMMIT" in text:
         errors.append("auto backend deploy must bind Firestore readiness through the composite, not inline env")
@@ -770,99 +715,6 @@ def validate_manual_workflow(text: str, root: Path = ROOT) -> list[str]:
             "projection pump deployment must pass the admitted SHA to its composite action",
         )
     errors.extend(validate_manual_build_only_job(text))
-    errors.extend(validate_workerd_publish_job(text))
-    errors.extend(validate_workerd_helm_job(text))
-    return errors
-
-
-WORKERD_HELM_CONDITION = "\n".join((
-    "github.ref == 'refs/heads/main' &&",
-    "(inputs.mode == 'workerd-install' || inputs.mode == 'workerd-rollback') &&",
-    "inputs.environment == 'prod' &&",
-    "needs.firestore_readiness.outputs.break_glass == 'false'",
-))
-# SCA-3883: the only route that installs the workerd chart. Each fragment is a refusal or an
-# ordering the release go-ahead relies on.
-WORKERD_HELM_FRAGMENTS = (
-    "needs: [validate-production-boundary, firestore_readiness]",
-    MANUAL_BUILD_ONLY_ADMITTED_CHECKOUT,
-    "environment: prod",
-    "RELEASE: prod-omi-workerd",
-    "REPOSITORY: gcr.io/based-hardware/workerd",
-    "version: v4.2.4",
-    '--ref "$ADMITTED_SHA" --verify-image "$REPOSITORY" --check-worktree)"',
-    'if [[ "$identity" != "$EXPECTED_IDENTITY" ]]; then',
-    "Release identity differs from workerd_identity; refusing to install.",
-    "--set migration.enabled=true",
-    'kubectl -n "$NAMESPACE" wait --for=condition=complete "job/$job" --timeout=150s',
-    "Workerd migration did not complete; the Deployment is unchanged.",
-    'kubectl -n "$NAMESPACE" rollout status "deployment/$RELEASE" --timeout=5m',
-    "curl -fsS -m 5 http://127.0.0.1:18080/ready",
-    "if: failure() && inputs.mode == 'workerd-install' && steps.install.outcome != 'skipped'",
-    'helm -n "$NAMESPACE" rollback "$RELEASE" "$REVISION" --wait --timeout 5m',
-    "refusing a rollback that would enable private intake.",
-    "refusing ${{ inputs.mode }} while private intake is live.",
-    "not restoring it automatically.",
-    'if [[ "$REVISION" == 0 ]]; then',
-    'if [[ "${{ inputs.mode }}" == workerd-install && "$image" != "$REPOSITORY@$WORKERD_DIGEST" ]]; then',
-    '[[ "${ready%/*}" == "${ready#*/}" ]]',
-    '--revision "$REVISION" --all -o json | jq -r \'.intake.enabled // false\')"',
-)
-
-
-def validate_workerd_helm_job(text: str) -> list[str]:
-    job = mapping_block(text, "workerd-helm", 2)
-    if job is None:
-        return ["manual backend workflow is missing its workerd install/rollback job"]
-    errors: list[str] = []
-    if folded_job_condition(job) != WORKERD_HELM_CONDITION:
-        errors.append("workerd helm must run only for normal admitted main-ref production install or rollback")
-    for fragment in WORKERD_HELM_FRAGMENTS:
-        require_fragment(errors, job, fragment, f"workerd helm must retain {fragment}")
-    migrate = job.find("name: Run migration Job")
-    install = job.find("name: Install chart")
-    identity = job.find("name: Verify release identity")
-    if not 0 <= identity < migrate < install:
-        errors.append("workerd helm must verify the identity, then migrate, then install")
-    for fragment in ("gcloud run", "--to-revisions", "update-traffic"):
-        if fragment in job:
-            errors.append(f"workerd helm must not touch Cloud Run: {fragment}")
-    return errors
-
-
-def validate_workerd_publish_job(text: str) -> list[str]:
-    job = mapping_block(text, "publish-workerd", 2)
-    if job is None:
-        return ["manual backend workflow is missing its workerd image-only job"]
-
-    errors: list[str] = []
-    condition = "\n".join((
-        "github.ref == 'refs/heads/main' &&",
-        "inputs.mode == 'workerd-image-only' &&",
-        "inputs.environment == 'prod' &&",
-        "needs.firestore_readiness.outputs.break_glass == 'false'",
-    ))
-    if folded_job_condition(job) != condition:
-        errors.append("workerd publish must run only for the normal admitted main-ref production image-only mode")
-    for fragment in (
-        "needs: [validate-production-boundary, firestore_readiness]",
-        MANUAL_BUILD_ONLY_ADMITTED_CHECKOUT,
-        f"ADMITTED_SHA: {MANUAL_ADMITTED_SHA}",
-        "environment: prod",
-        'repository="gcr.io/based-hardware/workerd"',
-        "--file backend-go/Dockerfile backend-go",
-        # SCA-3883: images are keyed by the backend-go tree and carry it as a label.
-        'tree="$(git rev-parse "$ADMITTED_SHA:backend-go")"',
-        '--label "omi.workerd.backend-go-tree=$tree"',
-        "Existing workerd tree tag has a different backend-go tree.",
-        'tree_image="$repository:tree-$recipe-${tree:0:20}"',
-        "outcome=reused",
-        "Existing workerd SHA tag has a different backend-go tree.",
-    ):
-        require_fragment(errors, job, fragment, f"workerd publish must retain {fragment}")
-    for fragment in MANUAL_BUILD_ONLY_FORBIDDEN:
-        if fragment in job:
-            errors.append(f"workerd publish must not touch a serving surface: {fragment}")
     return errors
 
 
@@ -918,7 +770,7 @@ def validate(root: Path = ROOT) -> list[str]:
         DEPLOY_BACKEND_STACK_ACTION,
         FIRESTORE_READINESS_ACTION,
     )
-    missing = [str(path) for path in paths if not (root / path).is_file()]
+    missing = [path.as_posix() for path in paths if not (root / path).is_file()]
     if missing:
         return [f"backend source-admission contract is missing: {path}" for path in missing]
     errors = validate_auto_workflow((root / AUTO_WORKFLOW_PATH).read_text(encoding="utf-8"), root)

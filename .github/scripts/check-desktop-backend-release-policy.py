@@ -482,7 +482,7 @@ def validate_all(
     *,
     dev: str,
     prod: str,
-    stable: str,
+    stable: str | None = None,
     recovery: str,
     dockerfile: str,
     python_health: str,
@@ -491,7 +491,7 @@ def validate_all(
     return [
         *validate_deploy_workflow(dev, production=False),
         *validate_deploy_workflow(prod, production=True),
-        *validate_desktop_release_gates(stable),
+        *(validate_desktop_release_gates(stable) if stable is not None else []),
         *validate_recovery_workflow(recovery),
         *validate_contract_sources(
             dockerfile=dockerfile,
@@ -502,10 +502,11 @@ def validate_all(
 
 
 def main() -> int:
+    promote_prod = WORKFLOWS / "desktop_promote_prod.yml"
     errors = validate_all(
         dev=(WORKFLOWS / "desktop_backend_auto_dev.yml").read_text(encoding="utf-8"),
         prod=(WORKFLOWS / "desktop_backend_prod.yml").read_text(encoding="utf-8"),
-        stable=(WORKFLOWS / "desktop_promote_prod.yml").read_text(encoding="utf-8"),
+        stable=promote_prod.read_text(encoding="utf-8") if promote_prod.is_file() else None,
         recovery=(WORKFLOWS / "desktop_backend_recover_prod.yml").read_text(encoding="utf-8"),
         dockerfile=(ROOT / "backend/Dockerfile.desktop_backend").read_text(encoding="utf-8"),
         python_health=(ROOT / "backend/routers/desktop_core.py").read_text(encoding="utf-8"),

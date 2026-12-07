@@ -110,65 +110,31 @@ rollback window; this is migration input, not a second store.
 
 ## Guard tests
 
-- `desktop/macos/agent/tests/conversation-evidence.test.ts` and
-  `desktop/macos/agent/tests/evidence-tools.test.ts` — immutable evidence,
   bounded projection and retrieval, pending completion, and isolation
-- `desktop/macos/agent/tests/conversation-operations.test.ts` — operation
   outcomes projected from the existing ledger with conversation-clear fencing
-- `desktop/macos/Desktop/Tests/RealtimeTurnEvidenceTests.swift` — native
   capture and journal admission races, terminal delivery, and owner changes
-- `desktop/macos/agent/tests/surface-session.test.ts` — surface session reuse,
   floating→main merge, owner isolation
-- `desktop/macos/agent/tests/workstream-continuity.test.ts` — one conversation
   per workstream, compatibility migration, minimized continuation
-- `desktop/macos/agent/tests/chat-continuity-invariant.test.ts` — ratchet against
   a second authoritative transcript store and per-surface history APIs
-- `desktop/macos/agent/tests/conversation-journal.test.ts` — monotonic replay,
   generation fencing, idempotent producers, and atomic backend delivery
-- `desktop/macos/agent/tests/context-snapshot.test.ts` — immutable conversation
   chronology after user/assistant reconciliation revisions arrive out of order
-- `desktop/macos/agent/tests/runtime-stdio-contract.test.ts` — the real JSONL
   child process accepts Swift journal messages and preserves idempotency
-- `desktop/macos/Desktop/Tests/VoiceTurnDomainTests/CrossSurfaceContractSmokeTests.swift` plus
-  `desktop/macos/agent/tests/cross-surface-contract-smoke.test.ts` — compact
   typed-chat/PTT identity, replay, permission, provider, and lifecycle contract
-- `desktop/macos/agent/tests/convergence-authority-ratchet.test.ts` — no Swift
   transcript writer, voice outbox, or timestamp cursor can return
-- `desktop/macos/Desktop/Tests/AgentPillLifecycleTests.swift` and the named
   continuity gauntlet — terminal run, rendered pill, and producing
   `agentCompletion` converge for the same run identity
-- `desktop/macos/Desktop/Tests/ChatJournalWritePathTests.swift` — terminalization
   supersedes only streaming coalesces (durable content writes stay journalable),
   and journal replay preserves local-only row fields (`metadata`, `rating`,
   `notificationScreenshot`) across a wholesale projection replace
 - Continuity gauntlet (manual / harness): typed → PTT → typed follow-up → spawn →
-  status (`desktop/macos/scripts/agent-continuity-gauntlet.sh` when present)
-- `desktop/windows/src/main/ipc/voiceHub.test.ts` — Windows voice path: a hub turn
   records into the one main_chat conversation (typed-tail visible), and a hub record
   + a cascade `mainChat:send` sharing one turnId record the human turn EXACTLY ONCE
   (the Windows equivalent of the pi-mono `saveSpy=2` double-record assertion).
-- `desktop/windows/src/renderer/src/hooks/useChat.test.tsx` — recordVoiceTurn writes
   the one kernel conversation + the shared/mobile echo, once, and never for an empty
   turn.
 
 ## Path globs
 
-- `desktop/macos/agent/src/runtime/**`
-- `desktop/macos/Desktop/Sources/Chat/**`
-- `desktop/macos/Desktop/Sources/Providers/ChatProvider.swift`
-- `desktop/macos/Desktop/Sources/Providers/ChatToolExecutor.swift`
-- `desktop/macos/Desktop/Sources/FloatingControlBar/**`
-- `desktop/macos/Desktop/Sources/MainWindow/Pages/DashboardPage.swift`
-- `desktop/macos/Desktop/Sources/MainWindow/Components/Chat*.swift`
-- `desktop/macos/Desktop/Sources/MainWindow/Components/TaskChatPanel.swift`
-- `desktop/macos/Desktop/Sources/Rewind/Core/TaskChatMessageStorage.swift`
-- `desktop/macos/Desktop/Sources/ProactiveAssistants/Assistants/TaskAgent/**`
-- `desktop/windows/src/main/agentKernel/**`
-- `desktop/windows/src/main/ipc/voiceHub*`
-- `desktop/windows/src/main/ipc/mainChat.ts`
-- `desktop/windows/src/renderer/src/hooks/useChat.ts`
-- `desktop/windows/src/renderer/src/lib/voice/**`
-- `desktop/windows/src/renderer/src/components/chat/VoiceHubDriverHost.tsx`
 
 ## PR rule
 

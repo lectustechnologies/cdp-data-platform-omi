@@ -93,10 +93,6 @@ for app in admin frontend personas-open-source; do
   run_install "web-$app" "web/$app/package-lock.json" -- "web/$app/node_modules" \
     bash -c "cd web/$app && npm ci --no-audit --no-fund"
 done
-# desktop/windows pins pnpm major 10 (CI: pnpm/action-setup@v6 version 10);
-# the system pnpm (12) breaks its .npmrc node-linker=hoisted resolution.
-run_install desktop-windows desktop/windows/pnpm-lock.yaml -- desktop/windows/node_modules \
-  bash -c 'cd desktop/windows && npx -y pnpm@10 install --frozen-lockfile'
 # mcp/ is a uv project.
 run_install mcp mcp/uv.lock mcp/pyproject.toml -- mcp/.venv/bin/python \
   bash -c 'cd mcp && uv sync --frozen'

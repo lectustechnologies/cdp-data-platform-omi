@@ -204,10 +204,10 @@ def read_repo_json(root, relative):
     """
     path = root / relative
     if path.is_file():
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding='utf-8'))
     blob = subprocess.run(['git', '-C', str(root), 'show', f'HEAD:{relative}'], capture_output=True, text=True)
     if blob.returncode != 0:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding='utf-8'))
     return json.loads(blob.stdout)
 
 
@@ -215,7 +215,7 @@ def check_against_head(catalog, policy, root, head):
     issues = []
     for row in catalog['releases']:
         if supported(row, policy):
-            projection = json.loads(safe_file(root, row['projection']).read_text())
+            projection = json.loads(safe_file(root, row['projection']).read_text(encoding='utf-8'))
             issues += [f"{row['id']} {issue}; preserve the used shape or version the endpoint; replay C10, never edit the old fixture" for issue in compare_projection(projection, head)]
     return issues
 

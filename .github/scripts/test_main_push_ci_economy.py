@@ -47,7 +47,6 @@ NIGHTLY_SUFFIX = "${{ inputs.nightly_main_sha != '' && format('nightly-{0}', git
 # collapse to one running + one newest-pending run.
 COLLAPSE_WORKFLOW_GROUPS = {
     "backend-checks.yml": "backend-checks-${{ github.event.pull_request.number || github.ref }}-" + NIGHTLY_SUFFIX,
-    "desktop-checks.yml": "desktop-checks-${{ github.event.pull_request.number || github.ref }}-" + NIGHTLY_SUFFIX,
     "python-cli-ci.yml": "python-cli-ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}-" + NIGHTLY_SUFFIX,
     "repo-checks.yml": "repo-checks-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && contains(fromJSON('[\"edited\", \"labeled\", \"unlabeled\"]'), github.event.action) && 'metadata' || 'code' }}-" + NIGHTLY_SUFFIX,
     "web-checks.yml": "web-checks-${{ github.event.pull_request.number || github.ref }}-" + NIGHTLY_SUFFIX,
@@ -65,7 +64,6 @@ COLLAPSE_PUSH_GUARDED_WORKFLOW_GROUPS = {
 # a pending push run replaced by a newer event leaves a cancelled check that
 # release admission treats as absent (skipped and absent never qualify).
 PER_SHA_PUSH_EVIDENCE_GROUPS = {
-    "desktop-swift-ci.yml": "desktop-swift-${{ github.event.pull_request.number || github.sha }}-" + NIGHTLY_SUFFIX,
     "mobile-app-checks.yml": "mobile-app-checks-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || (github.event_name == 'push' && github.sha) || format('run-{0}', github.run_id) }}-" + NIGHTLY_SUFFIX,
 }
 
@@ -73,21 +71,6 @@ PER_SHA_PUSH_EVIDENCE_GROUPS = {
 # pre_push_ci_prediction filters that gate each workflow's jobs, so a push the
 # workflow would fully skip internally also skips the workflow trigger.
 PUSH_PATH_MIRRORS = {
-    "desktop-checks.yml": {
-        "desktop/macos/agent/**",
-        "desktop/macos/pi-mono-extension/**",
-        "desktop/macos/run.sh",
-        "desktop/macos/scripts/audit-desktop-bundle-deps.sh",
-        "desktop/macos/scripts/prepare-agent-runtime.sh",
-        "desktop/macos/scripts/prepare-desktop-bundle-native-deps.sh",
-        "desktop/macos/scripts/test-tool-surfaces.sh",
-        "desktop/macos/scripts/agent-logic-harness.sh",
-        "codemagic.yaml",
-        "scripts/pre-push",
-        "scripts/pre_push_ci_prediction.py",
-        ".github/actions/detect-changes/**",
-        ".github/workflows/desktop-checks.yml",
-    },
     "web-checks.yml": {
         "web/frontend/**",
         "web/app/**",
@@ -102,7 +85,7 @@ PUSH_PATH_MIRRORS = {
 
 # Workflows whose push-event runs are consumed as per-SHA release evidence;
 # path-filtering their push trigger would make non-matching SHAs unreleasable.
-NO_PUSH_PATHS_WORKFLOWS = ("desktop-swift-ci.yml", "mobile-app-checks.yml")
+NO_PUSH_PATHS_WORKFLOWS = ("mobile-app-checks.yml",)
 
 # Deploy/release/nightly workflows whose concurrency semantics are
 # load-bearing and outside this contract. Exact expected values guard against

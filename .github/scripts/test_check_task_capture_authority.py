@@ -36,36 +36,10 @@ class ForbiddenOutcomeTests(unittest.TestCase):
                     guard.FORBIDDEN_PY_OUTCOME.search(f"return CapturePolicyResult('{outcome}', 'none')")
                 )
 
-    def test_rejects_the_swift_twins(self):
-        for outcome in ("autoAcceptSilent", "createDirect"):
-            with self.subTest(outcome=outcome):
-                self.assertTrue(guard.FORBIDDEN_SWIFT_OUTCOME.search(f"    return .{outcome}"))
-        self.assertIsNone(guard.FORBIDDEN_SWIFT_OUTCOME.search("    return .pendingCandidate"))
-
 
 class AcceptTests(unittest.TestCase):
     def test_rejects_extraction_accepting_a_candidate(self):
         self.assertTrue(guard.ACCEPT_CALL.search("candidate_service.accept_candidate(uid, cid)"))
-
-
-class ClientProtocolTests(unittest.TestCase):
-    def test_finds_an_accept_on_the_capture_client(self):
-        swift = (
-            "protocol CanonicalScreenCandidateClient: Sendable {\n"
-            "  func create(_ c: X, idempotencyKey: String) async throws -> Y\n"
-            "  func accept(candidateID: String) async throws -> Y\n"
-            "}\n"
-        )
-        self.assertTrue(guard.SWIFT_ACCEPT_DECL.search(guard._client_protocol_body(swift)))
-
-    def test_create_only_protocol_passes(self):
-        swift = (
-            "protocol CanonicalScreenCandidateClient: Sendable {\n"
-            "  func create(_ c: X, idempotencyKey: String) async throws -> Y\n"
-            "}\n"
-            "struct Elsewhere { func accept(candidateID: String) {} }\n"
-        )
-        self.assertIsNone(guard.SWIFT_ACCEPT_DECL.search(guard._client_protocol_body(swift)))
 
 
 class RepositoryStateTests(unittest.TestCase):

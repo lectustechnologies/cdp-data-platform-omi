@@ -51,24 +51,15 @@ visual anchor and appear to jump toward the bottom.
 
 ## Guard tests
 
-- `desktop/macos/Desktop/Tests/ChatTranscriptGestureHarnessTests.swift` —
   mounts the real transcript in an `NSHostingView` and drives it with real
   `NSEvent` scroll wheels through `NSApplication.sendEvent`. The coordinator-
   level suites below cannot see a regression that lives in the transcript's own
   `@State`, because they never instantiate the view. It also traverses a
   120-message transcript through repeated fast bursts and asserts that its
   native scroll document height remains stable.
-- `desktop/macos/Desktop/Tests/ChatScrollLiveEdgeTests.swift`
-- `desktop/macos/Desktop/Tests/DesktopChatDriftGuardTests.swift`
-- `desktop/macos/Desktop/Tests/AgentPillLifecycleTests.swift`
 
 ## Path globs
 
-- `desktop/macos/Desktop/Sources/MainWindow/Components/ChatMessagesView.swift`
-- `desktop/macos/Desktop/Sources/MainWindow/Components/ChatScrollBehavior.swift`
-- `desktop/macos/Desktop/Tests/ChatScrollLiveEdgeTests.swift`
-- `desktop/macos/Desktop/Tests/DesktopChatDriftGuardTests.swift`
-- `desktop/macos/Desktop/Tests/ChatTranscriptGestureHarnessTests.swift`
 
 ## PR rule
 

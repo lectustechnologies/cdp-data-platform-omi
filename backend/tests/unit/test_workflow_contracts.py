@@ -307,7 +307,6 @@ def test_csat_surface_paths_select_their_focused_contracts(selector_and_all_test
     for source_path in ("backend/database/csat.py", "backend/routers/csat.py"):
         selected, reason = selector.tests_for_changed_paths([source_path], all_tests)
         assert "tests/unit/test_csat.py" in selected, source_path
-        assert "tests/unit/test_desktop_rest_inventory.py" in selected, source_path
         assert selected != all_tests, source_path
         assert reason == "selected backend unit tests from changed paths and workflow contracts"
 
@@ -597,8 +596,8 @@ def test_pre_push_requires_backend_python_lazily():
         assert "require_backend_python" in pre_push[function_start:function_end], function_name
 
 
-def test_pre_push_selects_release_guard_and_focused_test_for_release_contract_changes():
-    """The fast lane catches qualification guard drift without cloning the backend suite."""
+def test_pre_push_selects_release_guard_for_release_contract_changes():
+    """The fast lane catches release-guard drift without cloning the backend suite."""
     pre_push = (BACKEND_DIR.parent / "scripts/pre-push").read_text(encoding="utf-8")
     function_start = pre_push.index("check_release_process_guards_if_needed()")
     function_end = pre_push.index("\n}\n", function_start)
@@ -606,9 +605,8 @@ def test_pre_push_selects_release_guard_and_focused_test_for_release_contract_ch
 
     assert ".github/scripts/check-release-process-guards.py" in guard
     assert "scripts/run-release-process-guards.sh" in guard
-    assert "tests/unit/test_desktop_release_scripts.py" in guard
     assert "bash scripts/run-release-process-guards.sh" in guard
-    assert "BACKEND_UNIT_TEST_FILE_LIST" in guard
+    assert "test_desktop_release_scripts.py" not in guard
 
 
 def test_pre_push_runs_each_named_check_phase_once():
@@ -625,14 +623,10 @@ def test_shared_change_detection_and_backend_isolation_are_ci_wired():
     manifest = (repo / ".github/checks-manifest.yaml").read_text(encoding="utf-8")
     backend_checks = (repo / ".github/workflows/backend-checks.yml").read_text(encoding="utf-8")
     repo_checks = (repo / ".github/workflows/repo-checks.yml").read_text(encoding="utf-8")
-    desktop_checks = (repo / ".github/workflows/desktop-checks.yml").read_text(encoding="utf-8")
-
-    swift_test_suites = (repo / "desktop/macos/scripts/swift-test-suites.sh").read_text(encoding="utf-8")
     pre_push = (repo / "scripts/pre-push").read_text(encoding="utf-8")
 
     assert 'FILES=$(scripts/changed-files "$DIFF_BASE"...HEAD)' in detect_changes
     assert "has_backend_isolation_gate" in detect_changes
-    assert "has_desktop_rust" not in desktop_checks
     assert "scan_import_time_side_effects.py" in manifest
     assert "check_module_stub_pollution.py" in manifest
     assert '"--check-allowlist-monotonic", "{base}"' in manifest
@@ -648,9 +642,6 @@ def test_shared_change_detection_and_backend_isolation_are_ci_wired():
     assert 'PRE_PUSH_MAX_BACKEND_UNIT_TEST_FILES:-40' in pre_push
     assert "scan_import_time_side_effects.py" not in pre_push
     assert "check_module_stub_pollution.py" not in pre_push
-    assert "check_desktop_test_quality.py" in manifest
-    assert 'python3 "$SCRIPT_DIR/check_desktop_test_quality.py"' in swift_test_suites
-    assert 'if [ -z "${OMI_SWIFT_TEST_DISCOVERY_ROOT:-}" ]; then' in swift_test_suites
 
 
 def test_backend_static_contract_job_uses_the_pinned_backend_environment():
@@ -989,7 +980,8 @@ def test_mobile_ios_compile_check_is_path_gated_simulator_unsigned_and_secret_fr
     assert "has_app_ios_compile:" in detect_changes
     assert "timeout-minutes: 50" in ios
     assert "fetch-depth: 0" in ios
-    assert "run-swift-ci.sh --select-toolchain" in ios
+    assert "flutter-version: 3.44.5" in ios
+    assert "run-swift-ci.sh" not in ios
     assert "Prove stable iOS compiler emits no Siri metadata" in ios
     assert "hashFiles('app/ios/Podfile.lock')" in ios
     assert "GoogleService-Info-Local.plist" in ios
@@ -1956,21 +1948,13 @@ def test_firestore_gate_lane_source_and_target_bindings():
     assert "verify_credential_project: 'true'" in auto_dev
 
     scope_patterns = re.findall(r"grep -Eq '([^']+)' <<<\"\$changed_files\"", auto_dev)
-    assert len(scope_patterns) >= 2, 'auto-dev must independently scope workerd publication and backend deployment'
-    workerd_pattern = next(
-        (pattern for pattern in scope_patterns if re.search(pattern, 'backend-go/cmd/workerd/main.go')),
-        None,
-    )
-    assert workerd_pattern, 'auto-dev scope must select backend-go source for workerd publication'
+    assert len(scope_patterns) >= 1, 'auto-dev must scope backend deployment'
     for gate_path in (
         '.github/actions/firestore-readiness/action.yml',
         '.github/actions/deploy-backend-stack/action.yml',
     ):
         backend_pattern = next((pattern for pattern in scope_patterns if re.search(pattern, gate_path)), None)
         assert backend_pattern, f'auto backend deploy scope regex must match {gate_path}'
-        assert not re.search(
-            workerd_pattern, gate_path
-        ), f'workerd-only scope must not match backend deployment input {gate_path}'
 
 
 def test_listen_gate_is_the_conditional_source_sha_gate():

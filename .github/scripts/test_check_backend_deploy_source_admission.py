@@ -153,8 +153,13 @@ class ReleaseBranchWorkflowTests(unittest.TestCase):
     def run_bash(self, script: str, **env: str) -> tuple[subprocess.CompletedProcess[str], str]:
         output = self.repo / "step-output"
         output.unlink(missing_ok=True)
+        bash_bin = "bash"
+        if os.name == "nt":
+            git_bash = Path(r"C:\Program Files\Git\bin\bash.exe")
+            if git_bash.is_file():
+                bash_bin = str(git_bash)
         result = subprocess.run(
-            ["bash", "-c", script],
+            [bash_bin, "-c", script],
             cwd=self.repo,
             capture_output=True,
             text=True,
@@ -341,130 +346,6 @@ class WorkflowContractTests(unittest.TestCase):
         text = text[:start] + text[end:]
         before = text.index(before_marker)
         path.write_text(text[:before] + step + text[before:], encoding="utf-8")
-
-    def test_workerd_publish_requires_production_admission_and_is_image_only(self) -> None:
-        root = self.fixture_root()
-        self.mutate(
-            root,
-            CHECKER.MANUAL_WORKFLOW_PATH,
-            "inputs.mode == 'workerd-image-only' &&",
-            "(inputs.mode == 'workerd-image-only' || inputs.mode == 'deploy') &&",
-        )
-        self.assertIn(
-            "workerd publish must run only for the normal admitted main-ref production image-only mode",
-            CHECKER.validate(root),
-        )
-        self.mutate(
-            root,
-            CHECKER.MANUAL_WORKFLOW_PATH,
-            '          repository="gcr.io/based-hardware/workerd"',
-            '          kubectl rollout restart deployment/workerd\n'
-            '          repository="gcr.io/based-hardware/workerd"',
-        )
-        self.assertIn("workerd publish must not touch a serving surface: kubectl", CHECKER.validate(root))
-
-    def test_workerd_publish_keys_images_by_backend_go_tree(self) -> None:
-        root = self.fixture_root()
-        self.mutate(
-            root,
-            CHECKER.MANUAL_WORKFLOW_PATH,
-            '--label "omi.workerd.backend-go-tree=$tree"',
-            '--label "omi.workerd.unused=$tree"',
-        )
-        self.assertIn(
-            'workerd publish must retain --label "omi.workerd.backend-go-tree=$tree"',
-            CHECKER.validate(root),
-        )
-        root = self.fixture_root()
-        self.mutate(
-            root,
-            CHECKER.MANUAL_WORKFLOW_PATH,
-            'tree_image="$repository:tree-$recipe-${tree:0:20}"',
-            'tree_image="$image"',
-        )
-        self.assertIn(
-            'workerd publish must retain tree_image="$repository:tree-$recipe-${tree:0:20}"',
-            CHECKER.validate(root),
-        )
-
-    def test_workerd_helm_requires_admission_and_identity_binding(self) -> None:
-        cases = (
-            (
-                "(inputs.mode == 'workerd-install' || inputs.mode == 'workerd-rollback') &&",
-                "(inputs.mode == 'workerd-install' || inputs.mode == 'deploy') &&",
-                "workerd helm must run only for normal admitted main-ref production install or rollback",
-            ),
-            (
-                'if [[ "$identity" != "$EXPECTED_IDENTITY" ]]; then',
-                'if false; then',
-                'workerd helm must retain if [[ "$identity" != "$EXPECTED_IDENTITY" ]]; then',
-            ),
-            (
-                '--ref "$ADMITTED_SHA" --verify-image "$REPOSITORY" --check-worktree)"',
-                '--ref "$ADMITTED_SHA")"',
-                'workerd helm must retain --ref "$ADMITTED_SHA" --verify-image "$REPOSITORY" --check-worktree)"',
-            ),
-            (
-                "refusing a rollback that would enable private intake.",
-                "continuing.",
-                "workerd helm must retain refusing a rollback that would enable private intake.",
-            ),
-            (
-                'kubectl -n "$NAMESPACE" wait --for=condition=complete "job/$job" --timeout=150s',
-                "true",
-                'workerd helm must retain kubectl -n "$NAMESPACE" wait --for=condition=complete "job/$job" --timeout=150s',
-            ),
-            (
-                'if [[ "$REVISION" == 0 ]]; then',
-                "if false; then",
-                'workerd helm must retain if [[ "$REVISION" == 0 ]]; then',
-            ),
-            (
-                "refusing ${{ inputs.mode }} while private intake is live.",
-                "continuing.",
-                "workerd helm must retain refusing ${{ inputs.mode }} while private intake is live.",
-            ),
-            (
-                "not restoring it automatically.",
-                "restoring.",
-                "workerd helm must retain not restoring it automatically.",
-            ),
-            (
-                'if [[ "${{ inputs.mode }}" == workerd-install && "$image" != "$REPOSITORY@$WORKERD_DIGEST" ]]; then',
-                "if false; then",
-                'workerd helm must retain if [[ "${{ inputs.mode }}" == workerd-install && "$image" != "$REPOSITORY@$WORKERD_DIGEST" ]]; then',
-            ),
-            (
-                "version: v4.2.4",
-                "version: latest",
-                "workerd helm must retain version: v4.2.4",
-            ),
-            (
-                "if: failure() && inputs.mode == 'workerd-install' && steps.install.outcome != 'skipped'",
-                "if: false",
-                "workerd helm must retain if: failure() && inputs.mode == 'workerd-install' && steps.install.outcome != 'skipped'",
-            ),
-        )
-        for old, new, error in cases:
-            with self.subTest(error=error):
-                root = self.fixture_root()
-                self.mutate(root, CHECKER.MANUAL_WORKFLOW_PATH, old, new)
-                self.assertIn(error, CHECKER.validate(root))
-
-    def test_workerd_helm_migrates_before_install(self) -> None:
-        root = self.fixture_root()
-        path = root / CHECKER.MANUAL_WORKFLOW_PATH
-        text = path.read_text(encoding="utf-8")
-        start = text.index("      - name: Install chart\n")
-        end = self._step_end(text, start)
-        step = text[start:end]
-        text = text[:start] + text[end:]
-        before = text.index("      - name: Run migration Job\n")
-        path.write_text(text[:before] + step + text[before:], encoding="utf-8")
-        self.assertIn(
-            "workerd helm must verify the identity, then migrate, then install",
-            CHECKER.validate(root),
-        )
 
     def test_current_workflows_are_valid(self) -> None:
         self.assertEqual(CHECKER.validate(), [])
@@ -712,74 +593,6 @@ class WorkflowContractTests(unittest.TestCase):
         )
         self.assertIn("auto backend deploy must run only for backend changes", CHECKER.validate(root))
 
-    def test_workerd_scope_keeps_workflow_validation_out_of_backend_deploy(self) -> None:
-        workflow = yaml.safe_load((ROOT / CHECKER.AUTO_WORKFLOW_PATH).read_text())
-        scope_script = workflow["jobs"]["scope"]["steps"][1]["run"]
-        git_fixture = """git() {
-  case "$1" in
-    cat-file) return 0 ;;
-    rev-parse) printf 'parent\n' ;;
-    diff) printf '%s\n' "$CHANGED_FILES" ;;
-    *) return 1 ;;
-  esac
-}
-"""
-        workerd_changes = (
-            "backend-go/cmd/workerd/main.go\n"
-            ".github/workflows/gcp_backend_auto_dev.yml\n"
-            "backend/scripts/runtime_env_validation/workflows.py\n"
-            "backend/tests/unit/test_workflow_contracts.py"
-        )
-        for changed_files, expected in (
-            (workerd_changes, "workerd=true\napplies=false\n"),
-            (workerd_changes + "\nbackend/main.py", "workerd=true\napplies=true\n"),
-            ("backend/tests/unit/test_workflow_contracts.py", "workerd=false\napplies=true\n"),
-        ):
-            with self.subTest(changed_files=changed_files), tempfile.TemporaryDirectory() as temp:
-                output = Path(temp) / "output"
-                subprocess.run(
-                    ["bash", "-c", git_fixture + scope_script],
-                    check=True,
-                    capture_output=True,
-                    env={
-                        **os.environ,
-                        "RELEASE_SHA": SHA,
-                        "CHANGED_FILES": changed_files,
-                        "GITHUB_OUTPUT": str(output),
-                        "GITHUB_STEP_SUMMARY": str(Path(temp) / "summary"),
-                    },
-                )
-                self.assertEqual(output.read_text(), expected)
-
-    def test_workerd_publish_is_admitted_dev_only_and_never_deploys(self) -> None:
-        cases = (
-            (
-                "mutable source checkout",
-                "name: Checkout admitted workerd source\n        uses: actions/checkout@v7\n"
-                "        with:\n          ref: ${{ needs.admit_source.outputs.admitted_sha }}",
-                "name: Checkout admitted workerd source\n        uses: actions/checkout@v7\n"
-                "        with:\n          ref: main",
-                "workerd publishing must check out the admitted source SHA",
-            ),
-            (
-                "wrong scope",
-                "if: needs.scope.outputs.workerd == 'true'",
-                "if: always()",
-                "workerd publishing must run only for workerd changes",
-            ),
-            (
-                "deployment added",
-                "docker push \"$image\"",
-                "docker push \"$image\"\n          gcloud run deploy workerd",
-                "workerd image publishing must not deploy development services (gcloud run)",
-            ),
-        )
-        for name, old, new, expected in cases:
-            with self.subTest(name=name):
-                root = self.fixture_root()
-                self.mutate(root, CHECKER.AUTO_WORKFLOW_PATH, old, new)
-                self.assertIn(expected, CHECKER.validate(root))
-
     def test_auto_workflow_rejects_steps_outside_the_source_admission_sequence(self) -> None:
         cases = (
             (
@@ -846,8 +659,8 @@ class WorkflowContractTests(unittest.TestCase):
         self.mutate(
             root,
             CHECKER.MANUAL_WORKFLOW_PATH,
-            "    if: >-\n      github.ref == 'refs/heads/main' &&\n      (github.event.inputs.mode == 'deploy' || github.event.inputs.mode == 'build-only' || github.event.inputs.mode == 'workerd-image-only' || github.event.inputs.mode == 'workerd-install' || github.event.inputs.mode == 'workerd-rollback')\n",
-            "    if: >-\n      github.ref == 'refs/heads/main' &&\n      (github.event.inputs.mode == 'deploy' || github.event.inputs.mode == 'build-only' || github.event.inputs.mode == 'workerd-image-only' || github.event.inputs.mode == 'workerd-install' || github.event.inputs.mode == 'workerd-rollback') || true\n",
+            "    if: >-\n      github.ref == 'refs/heads/main' &&\n      (github.event.inputs.mode == 'deploy' || github.event.inputs.mode == 'build-only')\n",
+            "    if: >-\n      github.ref == 'refs/heads/main' &&\n      (github.event.inputs.mode == 'deploy' || github.event.inputs.mode == 'build-only') || true\n",
         )
         self.assertIn("manual source admission must use exactly the main-ref deploy condition", CHECKER.validate(root))
 

@@ -49,7 +49,7 @@ sudo() {
             # The fakes run with HOME pointed at the temp directory, so they must not
             # resolve `python3` through PATH: a HOME-relative interpreter shim (as on
             # agent macOS hosts) would then miss and the fake would never record a call.
-            shebang = f"#!{sys.executable}\n"
+            shebang = f"#!{Path(sys.executable).as_posix()}\n"
             fake_sudo = binaries / "sudo"
             fake_sudo.write_text(shebang + textwrap.dedent('''\
                 import json, os, pathlib, sys
@@ -89,10 +89,15 @@ sudo() {
             )
             fake_mktemp.chmod(0o755)
             env = dict(os.environ, HOME=directory, TMPDIR=directory,
-                       PATH=f"{binaries}:{os.environ['PATH']}",
+                       PATH=f"{binaries}{os.pathsep}{os.environ['PATH']}",
                        REPLAY_FAILS=str(int(replay_fails)), DOWNLOAD_FAILURES=str(download_failures),
                        EXHAUST=str(int(exhaust)))
-            result = subprocess.run(["bash", "-e", "-o", "pipefail"], input=script,
+            bash_cmd = (
+                r"C:\Program Files\Git\bin\bash.exe"
+                if os.name == "nt" and Path(r"C:\Program Files\Git\bin\bash.exe").is_file()
+                else "bash"
+            )
+            result = subprocess.run([bash_cmd, "-e", "-o", "pipefail"], input=script,
                                     text=True, capture_output=True, env=env, timeout=10)
             calls = [json.loads(line) for line in (root / "calls").read_text().splitlines()]
             sources = (root / "sources").read_text() if (root / "sources").exists() else ""

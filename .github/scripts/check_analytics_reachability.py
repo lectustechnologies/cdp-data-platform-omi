@@ -374,31 +374,11 @@ def audit_platform(
 
 def load_platforms(root: Path) -> dict[str, tuple[list[Method], dict[str, int]]]:
     dart_manager = root / "app/lib/utils/analytics/analytics_manager.dart"
-    swift_manager = root / "desktop/macos/Desktop/Sources/AnalyticsManager.swift"
-    windows_manager = root / "desktop/windows/src/renderer/src/lib/analytics.ts"
     dart_sources = [
         path.read_text(encoding="utf-8") for path in (root / "app/lib").rglob("*.dart") if path != dart_manager
     ]
-    swift_sources = [
-        path.read_text(encoding="utf-8")
-        for path in (root / "desktop/macos/Desktop/Sources").rglob("*.swift")
-        if path != swift_manager
-    ]
-    windows_sources = [
-        path.read_text(encoding="utf-8")
-        for path in (root / "desktop/windows/src/renderer/src").rglob("*")
-        if path.suffix in {".ts", ".tsx"}
-        and ".test." not in path.name
-        and ".spec." not in path.name
-        and path != windows_manager
-    ]
     return {
         "flutter": (emitters(dart_methods(dart_manager.read_text(encoding="utf-8"))), dart_call_counts(dart_sources)),
-        "macos": (emitters(swift_methods(swift_manager.read_text(encoding="utf-8"))), swift_call_counts(swift_sources)),
-        "windows": (
-            emitters(typescript_methods(windows_manager.read_text(encoding="utf-8"))),
-            windows_call_counts(windows_sources),
-        ),
     }
 
 

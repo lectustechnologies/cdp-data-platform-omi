@@ -84,7 +84,7 @@ def main() -> int:
         if rel in ALLOWLIST or rel.startswith("api-reference/"):
             continue
         in_fence = False
-        for lineno, line in enumerate(path.read_text().splitlines(), start=1):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             if line.lstrip().startswith("```"):
                 in_fence = not in_fence
             elif not in_fence and EMOJI.search(line) and not any(x in line for x in EMOJI_EXEMPT):

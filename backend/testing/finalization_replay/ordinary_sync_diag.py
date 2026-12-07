@@ -17,7 +17,10 @@ import sys
 from unittest.mock import patch
 from uuid import uuid4
 
-import fakeredis
+try:
+    import fakeredis
+except ImportError:  # pragma: no cover - optional for report-only unit tests
+    fakeredis = None
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 import tiktoken

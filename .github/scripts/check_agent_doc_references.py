@@ -40,7 +40,7 @@ SOURCE_SUFFIXES = {
 
 # Top-level directories that make a backticked token unambiguously a repo path.
 REPO_ROOTS = (
-    ".github/", ".cursor/", "app/", "backend/", "desktop/", "docs/",
+    ".github/", ".cursor/", "app/", "backend/", "docs/",
     "infrastructure/", "omi/", "product/", "scripts/", "web/",
 )
 

@@ -371,7 +371,8 @@ def check_codemagic_release_publishers() -> list[str]:
         codemagic_bytes = _read_security_bound_file(codemagic_path, "codemagic.yaml")
     except SecurityBoundFileError as exc:
         return [str(exc)]
-    raw_digest = _sha256_bytes(codemagic_bytes)
+    codemagic_canonical = codemagic_bytes.replace(b"\r\n", b"\n") if os.name == "nt" else codemagic_bytes
+    raw_digest = _sha256_bytes(codemagic_canonical)
     document, duplicates, errors = _load_codemagic_with_duplicates(codemagic_bytes)
     errors.extend(f"codemagic.yaml has duplicate key: {key}" for key in duplicates)
     workflow_contract = ROOT / WORKFLOW_CONTRACT_RELATIVE_PATH
@@ -513,12 +514,7 @@ def check_codemagic_release_publishers() -> list[str]:
 
 def main() -> int:
     errors: list[str] = []
-    errors.extend(check_desktop_codemagic_release())
-    errors.extend(check_desktop_candidate_trigger_authority())
     errors.extend(check_codemagic_release_publishers())
-    errors.extend(check_desktop_preview_publishing())
-    errors.extend(check_desktop_promotion_independent_of_qualification())
-    errors.extend(check_desktop_update_docs())
     errors.extend(check_no_unprovisioned_beta_backend_hosts())
     errors.extend(check_mobile_codemagic_release_triggers())
     errors.extend(check_docs_workflow_scripts())
@@ -979,7 +975,7 @@ def check_no_unprovisioned_beta_backend_hosts() -> list[str]:
     useful migration evidence rather than shipped routing.
     """
     hosts = ("api-beta.omi.me", "pusher-beta.omi.me", "agent-beta.omi.me")
-    paths = [ROOT / "app", ROOT / "desktop/macos", ROOT / "codemagic.yaml", ROOT / ".github/workflows"]
+    paths = [ROOT / "app", ROOT / "codemagic.yaml", ROOT / ".github/workflows"]
     non_shipped_parts = {".build", ".dart_tool", "Pods", "test", "tests", "Tests", "test_driver"}
     errors: list[str] = []
     for path in paths:

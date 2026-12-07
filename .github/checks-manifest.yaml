@@ -108,7 +108,7 @@ checks:
     reason: "#24477 and #25309: exempt only the five API generator outputs; other Swift files retain complete immutable source evidence, and Nik or David must approve current-head UI changes"
   - id: ui-evidence
     command: ["python3", ".github/scripts/check_ui_evidence.py", "--changed-files", "{changed_files}", "--base", "{target_base}", "--head", "{head}", "--pr-body-file", "{pr_body_file}"]
-    triggers: ["app/lib/**/*.dart", "desktop/macos/Desktop/Sources/**/*.swift", "desktop/windows/src/**/*.ts", "desktop/windows/src/**/*.tsx", "desktop/windows/src/renderer/**", "web/frontend/src/**", "web/admin/app/**", ".github/scripts/check_ui_evidence.py", ".github/checks-manifest.yaml", ".github/scripts/run_checks.py"]
+    triggers: ["app/lib/**/*.dart", "web/frontend/src/**", "web/admin/app/**", ".github/scripts/check_ui_evidence.py", ".github/checks-manifest.yaml", ".github/scripts/run_checks.py"]
     lanes: ["local", "ci"]
     requires_pr_body: true
     reason: "UI changes require a tracked screenshot reference or an explicit UI-Evidence: none declaration; added screenshots must follow the shared UI evidence filename and manifest contract"
@@ -124,7 +124,7 @@ checks:
     reason: "#19941/#20113: undeclared serving queries fail in production; advisory Backend unit suite can be merged over. Run only the selector-owned hermetic guard so the exact offending main SHA cannot acquire Release Eligibility proof. @firestore-index-guard reuses the serving inventory and guard inputs instead of a second path list"
   - id: feature-flag-registry
     command: ["python3", "scripts/check_feature_flag_registry.py"]
-    triggers: ["config/feature-flags.yaml", "config/feature-flag-registry-baseline.json", "config/feature-flag-registry-rulings.json", "scripts/feature_flag_registry.py", "scripts/check_feature_flag_registry.py", "scripts/test_check_feature_flag_registry.py", "scripts/render_feature_flag_registry.py", "scripts/posthog_flag_sync.py", "scripts/test_posthog_flag_sync.py", "backend/docs/feature-flag-registry.md", "backend/**/*.py", "llm_gateway/**/*.py", "backend/deploy/runtime_env/**", "backend/charts/**", ".github/actions/**/action.yml", ".github/workflows/*prod*.y*ml", "desktop/macos/Desktop/Sources/**/*.swift", "app/lib/services/experiments/**", "web/**/*.ts", "web/**/*.tsx", "desktop/windows/src/**/*.ts", "desktop/windows/src/**/*.tsx", ".github/checks-manifest.yaml", ".github/scripts/run_checks.py"]
+    triggers: ["config/feature-flags.yaml", "config/feature-flag-registry-baseline.json", "config/feature-flag-registry-rulings.json", "scripts/feature_flag_registry.py", "scripts/check_feature_flag_registry.py", "scripts/test_check_feature_flag_registry.py", "scripts/render_feature_flag_registry.py", "scripts/posthog_flag_sync.py", "scripts/test_posthog_flag_sync.py", "backend/docs/feature-flag-registry.md", "backend/**/*.py", "llm_gateway/**/*.py", "backend/deploy/runtime_env/**", "backend/charts/**", ".github/actions/**/action.yml", ".github/workflows/*prod*.y*ml", "app/lib/services/experiments/**", "web/**/*.ts", "web/**/*.tsx", ".github/checks-manifest.yaml", ".github/scripts/run_checks.py"]
     lanes: ["local", "ci"]
     reason: "The 2026-09-24 inventory found an incorrect notes-v2 default and missing calendar, memory and JIT gates in the handwritten catalog; code reads and deploy declarations now require reviewed registry entries and a deterministic rendered doc"
   - id: feature-flag-registry-fixtures
@@ -345,14 +345,9 @@ checks:
     reason: "the Python SDK's Deepgram handshake uses the websockets 14 API; exercise the actual client at the minimum supported version so an incompatible dependency floor cannot silently disable transcription"
   - id: dev-harness-unit-tests
     command: ["bash", "scripts/dev-harness/run-tests.sh"]
-    triggers: ["Makefile", "scripts/check_spine_contracts.py", "contracts/spine/**", "scripts/dev-harness/**", "scripts/git_test_env.py", "app/ios/test/phone_mic_probe/**", "app/ios/test/audio_interruption_driver/**", "app/integration_test/journeys/run_journeys.sh", "contracts/session/**", "desktop/macos/scripts/omi-fault-inject.sh", ".github/checks-manifest.yaml"]
+    triggers: ["Makefile", "scripts/check_spine_contracts.py", "contracts/spine/**", "scripts/dev-harness/**", "scripts/git_test_env.py", "app/ios/test/phone_mic_probe/**", "app/ios/test/audio_interruption_driver/**", "app/integration_test/journeys/run_journeys.sh", "contracts/session/**", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "the hermetic dev-harness stack backs local desktop tests; the Jul 22 2026 Typesense runtime must stay behaviorally covered, and the mobile-verify selection/discovery contract (SCA-490) executes here — journey runner, session evidence contract, and Makefile edits must keep it selected"
-  - id: windows-update-feed-probe-tests
-    command: ["python3", ".github/scripts/test_probe_windows_update_feed.py"]
-    triggers: [".github/scripts/probe_windows_update_feed.py", ".github/scripts/test_probe_windows_update_feed.py", ".github/workflows/desktop_windows_release.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "Windows releases must not tag while production is missing /v2/desktop/update-feed/windows; the probe's trust-boundary validation is the release-lane guard"
   - id: pre-push-final-pr-diff
     command: ["bash", "scripts/test-pre-push-diff-base.sh"]
     triggers: ["scripts/pre-push", "scripts/pre-push-diff-base", "scripts/test-pre-push-diff-base.sh", ".github/checks-manifest.yaml"]
@@ -396,7 +391,7 @@ checks:
     reason: "#11183: pushing from a linked worktree passed the hook's GIT_DIR to agents-md-lean's self-test, whose git init reinitialized the real repository and wrote core.bare=true into the config every worktree shares; four earlier fixes (#11413, #11709, #11795, #12564) scrubbed it one caller at a time"
   - id: pre-push-ci-prediction-tests
     command: ["python3", ".github/scripts/test_pre_push_ci_prediction.py"]
-    triggers: ["scripts/pre-push", "scripts/pre_push_ci_prediction.py", ".github/scripts/test_pre_push_ci_prediction.py", "desktop/macos/scripts/desktop-flow-lint.py", "desktop/macos/scripts/desktop_flow_contract.py", ".github/checks-manifest.yaml"]
+    triggers: ["scripts/pre-push", "scripts/pre_push_ci_prediction.py", ".github/scripts/test_pre_push_ci_prediction.py", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "#9440: local CI prediction must select only bounded Flutter generator, desktop-flow, and Windows KG-worker checks for the final PR diff"
   - id: pre-push-ci-verified-tests
@@ -440,14 +435,9 @@ checks:
     triggers: [".github/scripts/preflight_runner.py", ".github/scripts/pr_preflight.py", ".github/scripts/test_preflight_runner.py", ".github/scripts/run_checks.py", ".github/scripts/test_run_checks.py", "scripts/pre-push-singleflight", "scripts/pre-push", "scripts/pr-preflight", ".github/workflows/windows-preflight-portability.yml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "the single-flight pre-push gate must manage child processes and launch Bash checks on native Windows and POSIX hosts"
-  - id: context-for-claude-build-identity
-    command: ["bash", "desktop/context-for-claude/scripts/test-build-identity.sh"]
-    triggers: ["desktop/context-for-claude/scripts/**", "desktop/context-for-claude/Resources/Info.plist", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#11641: a self-signed developer build carrying the production bundle id wrote certificate-pinned TCC records that no re-grant could clear, breaking Screen Recording and Microphone on a user's Mac for days; a build not signed for release must never claim the production identifiers"
   - id: desktop-release-process-guards
     command: ["bash", "scripts/run-release-process-guards.sh"]
-    triggers: [".github/workflows/firmware_release.yml", "omi/firmware/scripts/ci/**", "codemagic.yaml", ".github/workflows/desktop_promote_beta.yml", ".github/scripts/check-release-process-guards.py", ".github/scripts/git_bash.py", "scripts/dev-harness/_resolve_python.sh", "scripts/run-release-process-guards.sh", "backend/tests/unit/test_desktop_release_scripts.py", ".github/checks-manifest.yaml"]
+    triggers: [".github/workflows/firmware_release.yml", "omi/firmware/scripts/ci/**", "codemagic.yaml", ".github/scripts/check-release-process-guards.py", ".github/scripts/git_bash.py", "scripts/dev-harness/_resolve_python.sh", "scripts/run-release-process-guards.sh", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "normal Beta promotion must stay on Codemagic signed-smoke evidence and must not reintroduce a qualification-completion trigger"
   - id: desktop-release-process-guard-tests
@@ -492,7 +482,7 @@ checks:
     reason: "the 2026-10-07 sync poll storm (PR #21206) produced sustained edge 429s and duplicate uploads without paging; preserve ratio alignment, dwell and idempotent deploy reconciliation"
   - id: product-file-line-count-ratchet
     command: ["python3", ".github/scripts/check_product_file_line_count_ratchet.py", "--changed-files", "{changed_files}", "--base", "{target_base}", "--head", "{head}", "--pr-body-file", "{pr_body_file}"]
-    triggers: ["backend/**/*.py", "desktop/macos/**/*.swift", "desktop/macos/**/*.rs", "app/lib/**/*.dart", ".github/scripts/check_product_file_line_count_ratchet.py"]
+    triggers: ["backend/**/*.py", "app/lib/**/*.dart", ".github/scripts/check_product_file_line_count_ratchet.py"]
     lanes: ["local", "ci"]
     requires_pr_body: true
     reason: "#9838 freezes oversized product files against the target branch without a shared metadata ledger; exact PR-body exceptions preserve reviewability without unrelated merge conflicts"
@@ -516,26 +506,6 @@ checks:
     triggers: [".github/structured-string-sinks/**", ".github/scripts/check_structured_string_sinks.py", ".github/scripts/test_check_structured_string_sinks.py", ".github/scripts/fixtures/structured_string_sinks/**", "scripts/run-structured-string-sink-tests.sh", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "every registered sink must keep a paired historical mutation fixture proving the checker rejects the incident grammar"
-  - id: desktop-release-manifest-v1
-    command: ["python3", ".github/scripts/test_desktop_release_manifest.py"]
-    triggers: [".github/schemas/desktop-release-manifest-v1.schema.json", ".github/scripts/desktop_release_manifest.py", ".github/scripts/test_desktop_release_manifest.py", ".github/scripts/fixtures/desktop_release_manifest/**"]
-    lanes: ["local", "ci"]
-    reason: "immutable desktop app/backend release-unit contract"
-  - id: desktop-release-manifest-schema-v1
-    command: ["python3", ".github/scripts/test_desktop_release_manifest_schema.py"]
-    triggers: [".github/schemas/desktop-release-manifest-v1.schema.json", ".github/scripts/test_desktop_release_manifest_schema.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "the Stable manifest schema must keep admitting exactly one app artifact pair; a beta_zip_url re-entering it is how a beta build becomes describable as Stable"
-  - id: desktop-proactive-delivery-health
-    command: ["python3", ".github/scripts/test_desktop_proactive_delivery_health.py"]
-    triggers: [".github/scripts/desktop_proactive_delivery_health.py", ".github/scripts/test_desktop_proactive_delivery_health.py", ".github/workflows/desktop_release_doctor.yml", "desktop/macos/docs/release-health-metrics.md", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "PT24H Advice Generated users over macOS DAU must alarm on exact zero without treating low samples or broken collection as healthy"
-  - id: desktop-beta-freshness-tests
-    command: ["python3", ".github/scripts/test_check_desktop_beta_freshness.py"]
-    triggers: [".github/scripts/check-desktop-beta-freshness.py", ".github/scripts/test_check_desktop_beta_freshness.py", ".github/scripts/plan-desktop-release.py", ".github/workflows/desktop_auto_release.yml", ".github/workflows/desktop_release_doctor.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "issue #11936: hourly freshness must age the oldest unshipped macOS update so continuous merges cannot reset and auto-close the alarm"
   - id: desktop-beta-admission-firestore-contention
     command: ["bash", "backend/testing/desktop_beta_admission/run.sh"]
     triggers: ["backend/database/desktop_update_channels.py", "backend/testing/desktop_beta_admission/**", "package.json", "package-lock.json", ".github/checks-manifest.yaml"]
@@ -548,11 +518,6 @@ checks:
     lanes: ["local", "ci"]
     platforms: ["macos"]
     reason: "SCA-52: the admission emulator must own and drain only its process group, including Firestore JVM grandchildren, on every exit path"
-  - id: desktop-changelog-io-tests
-    command: ["python3", ".github/scripts/test_desktop_changelog.py"]
-    triggers: [".github/scripts/check-desktop-changelog.py", ".github/scripts/desktop-changelog.py", ".github/scripts/test_desktop_changelog.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#9717: changelog tooling must preserve UTF-8 I/O and exempt only internal desktop release controls"
   - id: agents-md-lean
     command: ["python3", ".github/scripts/check_agents_md_lean.py"]
     triggers: ["AGENTS.md", "**/AGENTS.md", ".github/scripts/check_agents_md_lean.py"]
@@ -575,7 +540,7 @@ checks:
     reason: "all changes must be free of whitespace errors and conflict markers"
   - id: new-file-headers
     command: ["python3", ".github/scripts/check_new_file_headers.py", "--changed-files", "{changed_files}", "--base", "{base}"]
-    triggers: ["backend/**/*.py", "app/lib/**/*.dart", "desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/agent/src/**/*.ts", ".github/scripts/check_new_file_headers.py", ".github/checks-manifest.yaml"]
+    triggers: ["backend/**/*.py", "app/lib/**/*.dart", ".github/scripts/check_new_file_headers.py", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "#14527 merged the 75-line headerless app/lib/backend/http/api_result.dart (the C3 typed-result contract) with no statement of what it owns; a new first-party source file must say what it owns and the constraint it upholds where the next reader looks first"
   - id: new-file-headers-tests
@@ -616,7 +581,7 @@ checks:
     reason: "locked invariant citation enforcement must keep rejecting an uncited path match"
   - id: pr-preflight-contract-tests
     command: ["python3", ".github/scripts/test_pr_preflight.py"]
-    triggers: [".github/scripts/preflight_runner.py", ".github/scripts/pr_preflight.py", ".github/scripts/test_pr_preflight.py", ".github/scripts/pr_metadata.py", "desktop/macos/scripts/check-e2e-flow-coverage.py", "scripts/pre-push-singleflight", "scripts/pr-preflight", ".github/checks-manifest.yaml", ".github/workflows/**", ".github/actions/**"]
+    triggers: [".github/scripts/preflight_runner.py", ".github/scripts/pr_preflight.py", ".github/scripts/test_pr_preflight.py", ".github/scripts/pr_metadata.py", "scripts/pre-push-singleflight", "scripts/pr-preflight", ".github/checks-manifest.yaml", ".github/workflows/**", ".github/actions/**"]
     lanes: ["local", "ci"]
     reason: "preflight resolves the check selection every PR depends on"
   - id: product-invariants
@@ -647,16 +612,6 @@ checks:
     triggers: ["scripts/failure-class", "scripts/test_failure_class.py", "scripts/git_test_env.py", ".github/failure-classes/**", ".github/failure-class-families.json", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "the failure-class CLI is the registry's only schema authority; its hermetic tests had no blocking lane and had silently gone stale"
-  - id: desktop-changelog-data
-    command: ["python3", ".github/scripts/desktop-changelog.py", "validate"]
-    triggers: ["all"]
-    lanes: ["local", "ci"]
-    reason: "repository-wide desktop changelog schema contract"
-  - id: desktop-changelog-entry
-    command: ["python3", ".github/scripts/check-desktop-changelog.py", "--base", "{base}", "--head", "{head}", "{skip_changelog}"]
-    triggers: ["desktop/macos/**"]
-    lanes: ["local", "ci"]
-    reason: "desktop files changed"
   - id: mobile-changelog-tests
     command: ["python3", ".github/scripts/test_mobile_changelog.py"]
     triggers: [".github/scripts/mobile-changelog.py", ".github/scripts/check-mobile-changelog.py", ".github/scripts/test_mobile_changelog.py", ".github/checks-manifest.yaml"]
@@ -708,69 +663,6 @@ checks:
     triggers: [".github/scripts/dispatch_mobile_rollout_watch.py", ".github/scripts/test_dispatch_mobile_rollout_watch.py", ".github/workflows/mobile_rollout_watch.yml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "the intraday rollout advance never submits or stages a candidate: its dispatch must target the advance workflow on main with TRAIN_ADVANCE_ROLLOUTS=true and a non-empty TRAIN_DRY_RUN"
-  - id: omi-macos-dev-cli
-    command: ["bash", "desktop/macos/tests/test-omi-macos-dev.sh"]
-    triggers: ["desktop/macos/scripts/omi-macos-dev", "desktop/macos/scripts/cleanup-omi-tcc.sh", "desktop/macos/tests/test-omi-macos-dev.sh", "desktop/macos/tests/test-cleanup-omi-tcc.sh"]
-    lanes: ["local", "ci"]
-    reason: "agent-facing macOS development hygiene CLI remains safe and deterministic"
-  - id: desktop-e2e-flow-coverage
-    command: ["python3", "desktop/macos/scripts/check-e2e-flow-coverage.py", "--strict", "--base", "{base}"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/scripts/check-e2e-flow-coverage.py"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "desktop Swift sources changed; compare against the pinned macOS formatter before requiring a flow cover"
-  - id: rewind-repository-ownership-guard-tests
-    command: ["python3", "desktop/macos/scripts/check-rewind-repository-ownership.py", "--self-test"]
-    triggers: ["desktop/macos/scripts/check-rewind-repository-ownership.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "Issue #9519: the guard must prove it rejects copied private Rewind DatabasePool/generation caches while accepting repository-owned storage"
-  - id: rewind-repository-ownership
-    command: ["python3", "desktop/macos/scripts/check-rewind-repository-ownership.py"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/scripts/check-rewind-repository-ownership.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "Issue #9519: all Rewind-backed actors must acquire replaceable pools through RewindRepository so owner switches and recovery cannot leave a private stale pool cache"
-  - id: desktop-agent-credential-boundary
-    command: ["python3", "desktop/macos/scripts/check-agent-credentials.py"]
-    triggers: ["desktop/macos/Desktop/Sources/Chat/**", "desktop/macos/agent/src/**", "desktop/macos/pi-mono-extension/**", "desktop/macos/scripts/check-agent-credentials.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "Beta v0.12.356 retained an expired Firebase token in pi-mono after one offline refresh killed its timer; prevent startup credential copies and refresh-driven restarts"
-  - id: desktop-flow-contract-tests
-    command: ["python3", "desktop/macos/tests/test_desktop_flow_contract.py"]
-    triggers: ["desktop/macos/scripts/desktop_flow_contract.py", "desktop/macos/tests/test_desktop_flow_contract.py", "desktop/macos/Desktop/Sources/DesktopAutomationBridge.swift", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "bridge actions moved into DesktopAutomationBridge+Notifications.swift while the action-source list still named only the base file, so desktop-flow-lint called their flows unknown and failed the push gate on every branch"
-  - id: desktop-proactive-notification-gate
-    command: ["python3", "desktop/macos/scripts/check-proactive-notification-gate.py"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/scripts/check-proactive-notification-gate.py"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "two proactive lanes reached the bar primitive directly and skipped the master toggle, frequency throttle, snooze and presence gates; a third must fail the build, not ship silent"
-  - id: desktop-proactive-notification-gate-tests
-    command: ["python3", "desktop/macos/tests/test_check_proactive_notification_gate.py"]
-    triggers: ["desktop/macos/scripts/check-proactive-notification-gate.py", "desktop/macos/tests/test_check_proactive_notification_gate.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "a checker that has never failed is not a guard; these fixtures are the two lanes that actually bypassed the gates"
-  - id: desktop-grdb-insert-idiom-tests
-    command: ["python3", "desktop/macos/tests/test_check_grdb_insert_idiom.py"]
-    triggers: ["desktop/macos/scripts/check-grdb-insert-idiom.py", "desktop/macos/tests/test_check_grdb_insert_idiom.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "the insert-idiom checker must keep flagging the two merged rowid-drop instances (#11208, #11216) without flagging the Set and Array insert shapes that are live in Desktop/Sources"
-  - id: desktop-grdb-insert-idiom
-    command: ["python3", "desktop/macos/scripts/check-grdb-insert-idiom.py"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/scripts/check-grdb-insert-idiom.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#11204: a mutating didInsert never witnesses PersistableRecord's non-mutating insert, so a direct record.insert(db) drops the rowid silently onto an optional field; two shipped instances went undetected until unrelated work tripped over them"
-  - id: desktop-single-chat-shell-self-test
-    command: ["python3", "desktop/macos/scripts/check-single-chat-shell.py", "--self-test"]
-    triggers: ["desktop/macos/scripts/check-single-chat-shell.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "the tripwire must keep failing on each shape it was written for, and keep passing on prose that merely names one"
-  - id: desktop-single-chat-shell
-    command: ["python3", "desktop/macos/scripts/check-single-chat-shell.py"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/scripts/check-single-chat-shell.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#12598: the app mounted one of two shells behind a preference, and six content-block kinds rendered as controls on one and as nothing on the other; both grow back one symbol at a time"
   - id: brand-ui-ratchet-tests
     command: ["python3", ".github/scripts/test_check_brand_ui.py"]
     triggers: [".github/scripts/check_brand_ui.py", ".github/scripts/test_check_brand_ui.py", ".github/checks-manifest.yaml"]
@@ -778,19 +670,9 @@ checks:
     reason: "INV-UI-1 is a no-increase ratchet; its counting behavior must stay covered"
   - id: brand-ui
     command: ["python3", ".github/scripts/check_brand_ui.py", "--changed-files", "{changed_files}", "--base", "{base}"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "app/lib/**/*.dart", "web/**/*.ts", "web/**/*.tsx", "web/**/*.js", "web/**/*.jsx", "web/**/*.css"]
+    triggers: ["app/lib/**/*.dart", "web/**/*.ts", "web/**/*.tsx", "web/**/*.js", "web/**/*.jsx", "web/**/*.css"]
     lanes: ["local", "ci"]
     reason: "INV-UI-1 applies to changed UI sources"
-  - id: desktop-ux-contract-tests
-    command: ["python3", ".github/scripts/test_check_desktop_ux_contract.py"]
-    triggers: [".github/scripts/check_desktop_ux_contract.py", ".github/scripts/test_check_desktop_ux_contract.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "INV-UI-2 is a no-increase ratchet; each rule must keep failing on the shape of the defect it was written for"
-  - id: desktop-ux-contract
-    command: ["python3", ".github/scripts/check_desktop_ux_contract.py", "--changed-files", "{changed_files}", "--base", "{base}"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift"]
-    lanes: ["local", "ci"]
-    reason: "INV-UI-2: the desktop app shipped ~11 back buttons, 6 close buttons, 9 date formats and 4 delete policies because every page drew its own; new code uses the shared components in desktop/macos/docs/ux-contract.md"
   - id: mobile-ux-contract-tests
     command: ["python3", ".github/scripts/test_check_mobile_ux_contract.py"]
     triggers: [".github/scripts/check_mobile_ux_contract.py", ".github/scripts/test_check_mobile_ux_contract.py", ".github/checks-manifest.yaml"]
@@ -1041,14 +923,9 @@ checks:
     reason: "one plan per run: nightly and ci:full run everything, main diffs from the last green main run with a rotating slice, and every lookup failure falls back to the full suite"
   - id: ci-tier-contract
     command: ["python3", ".github/actions/ci-tier/test_resolve.py"]
-    triggers: [".github/actions/ci-tier/**", ".github/workflows/backend-hermetic-e2e.yml", ".github/workflows/backend-unit-tests.yml", ".github/workflows/desktop-swift-ci.yml", ".github/workflows/mobile-app-checks.yml", ".github/workflows/python-cli-ci.yml", ".github/checks-manifest.yaml"]
+    triggers: [".github/actions/ci-tier/**", ".github/workflows/backend-hermetic-e2e.yml", ".github/workflows/backend-unit-tests.yml", ".github/workflows/mobile-app-checks.yml", ".github/workflows/python-cli-ci.yml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "fork heavy jobs depend on one live label read; same-repo runs need no API and lookup errors must fail closed"
-  - id: windows-sync-pr-retirement-contract
-    command: ["python3", ".github/scripts/test_retire_superseded_sync_prs.py"]
-    triggers: [".github/workflows/desktop_windows_release.yml", ".github/scripts/retire_superseded_sync_prs.py", ".github/scripts/test_retire_superseded_sync_prs.py"]
-    lanes: ["local", "ci"]
-    reason: "#10727: the Windows release sync-PR cleanup must retain the current PR, only close same-repo release/windows-v* heads, and never block the release"
   - id: telegram-deployment-notifier
     command: ["bash", ".github/actions/deployment-notifier/test-check-configuration.sh"]
     triggers: [".github/actions/deployment-notifier/**", ".github/checks-manifest.yaml"]
@@ -1151,7 +1028,7 @@ checks:
     reason: "backend Python changed"
   - id: legacy-memory-surface-ratchet
     command: ["python3", "backend/scripts/legacy_memory_surface_inventory.py", "--check-ratchet", "--base-ref", "{base}"]
-    triggers: ["backend/scripts/legacy_memory_surface_inventory.py", "backend/scripts/legacy_memory_surface_baseline.json", "backend/tests/unit/test_legacy_memory_surface_inventory.py", "backend/utils/conversations/process_conversation.py", "backend/utils/conversations/merge_conversations.py", "backend/utils/sync/pipeline.py", "backend/utils/memory/*.py", "backend/jobs/short_term_lifecycle_worker.py", "backend/routers/conversations.py", "backend/routers/developer.py", "backend/routers/listen/conversations.py", "backend/routers/mcp.py", "backend/routers/mcp_sse.py", "backend/routers/memory_admin.py", "backend/routers/users.py", "backend/database/product_memory_items.py", "backend/database/users.py", "backend/runtime_images.json", "backend/utils/llm/ai_user_profile.py", "backend/deploy/runtime_env/*.yaml", "backend/scripts/memory-continuity-gauntlet.py", "desktop/macos/Desktop/Sources/ProactiveAssistants/**/*.swift", "desktop/macos/Desktop/Sources/Providers/ChatProvider.swift", "desktop/macos/Desktop/Sources/Rewind/Core/RewindDatabase.swift", "desktop/windows/src/main/assistants/**/*.ts", "desktop/windows/src/main/agentKernel/desktopChatPrompt.ts", "desktop/windows/src/main/ipc/mainChatPersonalization.ts", "desktop/windows/src/main/ipc/db.ts"]
+    triggers: ["backend/scripts/legacy_memory_surface_inventory.py", "backend/scripts/legacy_memory_surface_baseline.json", "backend/tests/unit/test_legacy_memory_surface_inventory.py", "backend/utils/conversations/process_conversation.py", "backend/utils/conversations/merge_conversations.py", "backend/utils/sync/pipeline.py", "backend/utils/memory/*.py", "backend/jobs/short_term_lifecycle_worker.py", "backend/routers/conversations.py", "backend/routers/developer.py", "backend/routers/listen/conversations.py", "backend/routers/mcp.py", "backend/routers/mcp_sse.py", "backend/routers/memory_admin.py", "backend/routers/users.py", "backend/database/product_memory_items.py", "backend/database/users.py", "backend/runtime_images.json", "backend/utils/llm/ai_user_profile.py", "backend/deploy/runtime_env/*.yaml", "backend/scripts/memory-continuity-gauntlet.py"]
     lanes: ["local", "ci"]
     reason: "Gate F legacy memory surfaces may shrink during the JIT-processing migration but must not gain new source or deployment references"
   - id: backend-datetime-sort-sentinel-ratchet
@@ -1299,19 +1176,9 @@ checks:
     triggers: ["backend/**/*.py", "backend/scripts/check_conversation_lifecycle_writes.py"]
     lanes: ["local", "ci"]
     reason: "conversation lifecycle has one mutation owner"
-  - id: desktop-swift-ci-contract
-    command: ["python3", ".github/scripts/test_desktop_swift_ci_contract.py"]
-    triggers: [".github/workflows/desktop-swift-ci.yml", "scripts/pre_push_ci_prediction.py", "scripts/pre-push", ".github/scripts/test_desktop_swift_ci_contract.py", "desktop/macos/ci/xcode-pin.json", "desktop/macos/scripts/run-swift-ci.sh", "desktop/macos/scripts/swift-test-suites.sh", "desktop/macos/tests/test-run-swift-ci.sh", "codemagic.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#9843 Rung-0: desktop Swift CI must pin its toolchain and cache on Package.resolved; the pin (version+build+app path) lives only in desktop/macos/ci/xcode-pin.json and the workflow, runner script, and the two Codemagic desktop Swift workflows must agree with it (#12867/#13548 ship-vs-CI divergence class)"
-  - id: desktop-windows-ci-contract
-    command: ["python3", ".github/scripts/test_desktop_windows_ci_contract.py"]
-    triggers: [".github/workflows/desktop-windows-ci.yml", ".github/scripts/test_desktop_windows_ci_contract.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "PR #11447: Linux Electron package smoke retries transient postinstall downloads without masking persistent failures"
   - id: main-push-ci-economy-contract
     command: ["python3", ".github/scripts/test_main_push_ci_economy.py"]
-    triggers: [".github/workflows/backend-checks.yml", ".github/workflows/backend-hermetic-e2e.yml", ".github/workflows/backend-unit-tests.yml", ".github/workflows/desktop-checks.yml", ".github/workflows/desktop-swift-ci.yml", ".github/workflows/mobile-app-checks.yml", ".github/workflows/python-cli-ci.yml", ".github/workflows/repo-checks.yml", ".github/workflows/web-checks.yml", ".github/workflows/gcp_backend.yml", ".github/workflows/gcp_firestore_indexes.yml", ".github/workflows/main_nightly_full.yml", ".github/workflows/release-eligibility.yml", ".github/scripts/test_main_push_ci_economy.py", ".github/checks-manifest.yaml"]
+    triggers: [".github/workflows/backend-checks.yml", ".github/workflows/backend-hermetic-e2e.yml", ".github/workflows/backend-unit-tests.yml", ".github/workflows/mobile-app-checks.yml", ".github/workflows/python-cli-ci.yml", ".github/workflows/repo-checks.yml", ".github/workflows/web-checks.yml", ".github/workflows/gcp_backend.yml", ".github/workflows/gcp_firestore_indexes.yml", ".github/workflows/main_nightly_full.yml", ".github/workflows/release-eligibility.yml", ".github/scripts/test_main_push_ci_economy.py", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "2026-10-21 runner economy: heavy main-push workflows collapse superseded pending runs (ref-keyed group, cancel-in-progress only on pull_request) without cancelling the running run, while desktop-swift-ci keeps per-SHA main evidence and mobile-app-checks/desktop-swift-ci keep unfiltered push triggers for release admission"
   - id: mobile-ci-infra-guards
@@ -1324,61 +1191,6 @@ checks:
     triggers: [".github/scripts/install_android_ndk.py", ".github/scripts/test_install_android_ndk.py", ".github/workflows/mobile-app-checks.yml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "install_android_ndk.py owns the corrupt-archive recovery the workflow relies on (verify install, purge partial NDK + sdkmanager temp, retry once, per-attempt timeout); behavior must survive refactors of the jobs that call it"
-  - id: resolve-desktop-changelog-sync-fixtures
-    command: ["python3", ".github/scripts/test_resolve_desktop_changelog_sync.py"]
-    triggers: [".github/scripts/resolve-desktop-changelog-sync.py", ".github/scripts/test_resolve_desktop_changelog_sync.py", ".github/workflows/desktop_auto_release.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "issue #11936: squash/orphan changelog recovery must not hard-fail every hourly retry or scan main history O(n)"
-  - id: desktop-changelog-approval-wait
-    command: ["python3", ".github/scripts/test_wait_for_changelog_approval.py"]
-    triggers: [".github/scripts/wait-for-changelog-approval.py", ".github/scripts/test_wait_for_changelog_approval.py", ".github/workflows/desktop_auto_release.yml", ".github/workflows/ui-author-approval.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "SCA-3432: the hourly candidate planner must wait for the asynchronous UI author approval status on the exact changelog PR head and fail closed before any merge or tag on timeout, rejection, an unreadable status or a changed head"
-  - id: desktop-candidate-source-gate
-    command: ["python3", ".github/scripts/test_plan_desktop_release.py"]
-    triggers: [".github/scripts/plan-desktop-release.py", ".github/scripts/test_plan_desktop_release.py", ".github/workflows/desktop_auto_release.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "the hourly workflow bypasses queued GitHub compile checks when tag-bound Codemagic owns admission, while the candidate clock still limits tags to one per hour"
-  - id: desktop-candidate-source-identity
-    command: ["python3", ".github/scripts/test_desktop_release_source_identity.py"]
-    triggers: [".github/scripts/desktop-release-source-identity.py", ".github/scripts/test_desktop_release_source_identity.py", ".github/workflows/desktop_auto_release.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "issue #11936: a candidate stays on the exact release source (or changelog-only child) while later desktop merges queue for the next train"
-  - id: desktop-candidate-tag-transaction
-    command: ["python3", ".github/scripts/test_publish_desktop_candidate_tag.py"]
-    triggers: [".github/scripts/publish-desktop-candidate-tag.py", ".github/scripts/test_publish_desktop_candidate_tag.py", ".github/workflows/desktop_auto_release.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "issue #11936: authoritative GitHub ancestry plus timestamped create-only publication admits an exact source after main advances"
-  - id: desktop-codemagic-tag-build-observer
-    command: ["python3", ".github/scripts/test_observe_codemagic_tag_build.py"]
-    triggers: [".github/scripts/observe-codemagic-tag-build.py", ".github/scripts/test_observe_codemagic_tag_build.py", ".github/workflows/desktop_auto_release.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "SCA-155 requires exactly one exact-tag Codemagic build; missing, duplicate, and unobservable candidates fail closed with durable evidence"
-  - id: desktop-codemagic-preview-build-observer
-    command: ["python3", ".github/scripts/test_observe_codemagic_preview_build.py"]
-    triggers: [".github/scripts/observe-codemagic-preview-build.py", ".github/scripts/test_observe_codemagic_preview_build.py", ".github/workflows/desktop_publish_preview.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#10145 requires the preview dispatcher to poll Codemagic to a terminal status; silent green after dispatch is not proof the preview published"
-  - id: desktop-codemagic-tag-intake-cli
-    command: ["python3", ".github/scripts/check-codemagic-tag-intake.py", "--help"]
-    triggers: [".github/scripts/check-codemagic-tag-intake.py", ".github/workflows/desktop_auto_release.yml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "SCA-179 keeps the direct Codemagic intake controller executable in every candidate-control revision"
-  - id: desktop-codemagic-tag-intake-fixtures
-    command: ["python3", ".github/scripts/test_check_codemagic_tag_intake.py"]
-    triggers: [".github/scripts/check-codemagic-tag-intake.py", ".github/scripts/test_check_codemagic_tag_intake.py", ".github/workflows/desktop_auto_release.yml", "codemagic.yaml", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "SCA-179 requires exact-tag evidence that direct Codemagic dispatch selected the release workflow and immutable source"
-  - id: desktop-codemagic-failure-recovery
-    command: ["python3", ".github/scripts/test_desktop_codemagic_failure_recovery.py"]
-    triggers: [".github/scripts/desktop-codemagic-failure-recovery.py", ".github/scripts/desktop-codemagic-recovery-profiles.json", ".github/scripts/test_desktop_codemagic_failure_recovery.py", ".github/workflows/desktop_codemagic_failure_recovery.yml", "desktop/macos/scripts/rehearse-desktop-release.sh", "desktop/macos/scripts/smoke-signed-desktop-artifact.sh", "desktop/macos/scripts/agent-runtime-payload.sh", "desktop/macos/tests/test-signed-artifact-smoke.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "an operator-dispatched recovery run (build_id of a failed desktop Codemagic build) must emit a credential-safe exact-build recovery capsule and prescribe a manual rehearsal only for locally reproducible gates"
-  - id: desktop-release-rehearsal-contract
-    command: ["bash", "desktop/macos/tests/test-desktop-release-rehearsal.sh"]
-    triggers: ["desktop/macos/scripts/rehearse-desktop-release.sh", "desktop/macos/tests/test-desktop-release-rehearsal.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "the local desktop release rehearsal must remain manual, exact-failed-build-bound, credential-safe, and incapable of publishing or changing a release channel"
   - id: mobile-internal-build-cadence
     command: ["python3", ".github/scripts/test_dispatch_mobile_internal_builds.py"]
     triggers: [".github/scripts/dispatch_mobile_internal_builds.py", ".github/scripts/test_dispatch_mobile_internal_builds.py", ".github/workflows/mobile_internal_build.yml", "codemagic.yaml", "app/scripts/checkout_release_source_pin.sh", ".github/checks-manifest.yaml"]
@@ -1419,156 +1231,9 @@ checks:
     triggers: [".github/scripts/collect_mobile_release_admission.py", ".github/scripts/test_collect_mobile_release_admission.py", ".github/scripts/verify_mobile_release_admission.py", ".github/scripts/test_verify_mobile_release_admission.py", "codemagic.yaml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "tag builds must collect authenticated GitHub proof before the hermetic mobile admission verifier is allowed to pass"
-  - id: desktop-manifest-routes
-    command: ["python3", ".github/scripts/test_desktop_manifest_routes.py"]
-    triggers: [".github/workflows/desktop-swift-ci.yml", ".github/checks-manifest.yaml", ".github/scripts/run_checks.py", "scripts/pre_push_ci_prediction.py", ".github/scripts/test_desktop_manifest_routes.py"]
-    lanes: ["local", "ci"]
-    reason: "#9843 Ticket 02: macOS-only manifest checks must have an executable CI route"
-  - id: desktop-swift-generated-dtos
-    command: ["python3", "backend/scripts/generate_swift_openapi_types.py", "--check"]
-    triggers: ["desktop/macos/Desktop/Sources/Generated/**/*.generated.swift", "docs/api-reference/app-client-openapi.json", "backend/scripts/generate_swift_openapi_types.py"]
-    lanes: ["local", "ci"]
-    platforms: ["linux", "macos"]
-    reason: "#21176 generated Swift must stay in sync with the backend schema even when a generated-only PR does not trigger OpenAPI Contract or execute desktop suites"
-  - id: desktop-app-icon-bundle
-    command: ["bash", "desktop/macos/tests/test-app-icon-bundle.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/omi_icon.icns", "desktop/macos/tests/test-app-icon-bundle.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "named bundles must keep copying the canonical app icon, and the regression test must remain an executable deterministic check"
-  - id: desktop-local-dev-entitlements
-    command: ["bash", "desktop/macos/tests/test-prepare-local-dev-entitlements.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/scripts/prepare-local-dev-entitlements.sh", "desktop/macos/tests/test-prepare-local-dev-entitlements.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "local dev signing granted disable-library-validation only for the literal `-` identity, so the documented self-signed 'Omi Local Dev Signing' identity (TeamIdentifier=not set) built bundles dyld refused to launch while `codesign --verify` passed and `open -a` exited 0; this suite had no runner, so nothing caught it"
-  - id: desktop-swift-format-wrapper
-    command: ["bash", "desktop/macos/tests/test-swift-format-wrapper.sh"]
-    triggers: ["desktop/macos/scripts/swift-format-wrapper.sh", "desktop/macos/tests/test-swift-format-wrapper.sh"]
-    lanes: ["local", "ci"]
-    reason: "#9843 Ticket 02: pinned swift-format bootstrap wrapper provenance contract"
-  - id: desktop-launch-env-forwarding
-    command: ["bash", "desktop/macos/tests/test-launch-env-forwarding.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/tests/test-launch-env-forwarding.sh"]
-    lanes: ["local", "ci"]
-    reason: "`open` launches from launchd, so a documented run.sh env override that is not passed with `open --env` silently does nothing; caught OMI_FORCE_CANONICAL_MEMORY_ATLAS being documented but never forwarded"
-  - id: desktop-settings-seed
-    command: ["bash", "desktop/macos/tests/test-settings-seed.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/scripts/omi-settings-seed.sh", "desktop/macos/tests/test-settings-seed.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "the Swift-only fast bundle path bypassed Omi Dev preference seeding, while overlay semantics retained target hotkeys absent from the source; exact domain mirroring plus common prelaunch wiring must stay guarded"
-  - id: desktop-auth-seed-acl
-    command: ["bash", "desktop/macos/tests/test-omi-auth-seed-acl.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/scripts/omi-auth-dump.sh", "desktop/macos/scripts/omi-auth-seed.sh", "desktop/macos/tests/test-omi-auth-seed-acl.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "auth seeding now resolves a dumpable source with a production fallback and an env override; it must keep passing APP_PATH into the seed and never CLI-write Keychain tokens"
-  - id: desktop-agent-runtime-payload
-    command: ["bash", "desktop/macos/tests/test-fast-dev-bundle.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/scripts/fast-dev-bundle.sh", "desktop/macos/scripts/agent-runtime-payload.sh", "desktop/macos/tests/test-fast-dev-bundle.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "a bundle built without Contents/Resources/pi-mono-extension accepted every chat turn and failed all of them (pi-mono exited 1 on `Unknown provider \"omi\"`); the fast lane reused it because the source fingerprint still matched, so packaging must verify the installed payload and not just its inputs"
-  - id: desktop-shared-node-runtime
-    command: ["bash", "desktop/macos/scripts/tests/test-agent-runtime-cache.sh"]
-    triggers: ["desktop/macos/scripts/agent-runtime-cache.sh", "desktop/macos/scripts/prepare-agent-runtime.sh", "desktop/macos/scripts/macos-copy-tree.sh", "desktop/macos/scripts/tests/test-agent-runtime-cache.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "the shared Node runtime must stay content-addressed, clone only on the same APFS volume, and stay out of CI's per-user cache path"
-  - id: desktop-swift-test-shard-volume
-    command: ["bash", "desktop/macos/scripts/tests/test-swift-test-shard-volume.sh"]
-    triggers: ["desktop/macos/scripts/swift-test-suites.sh", "desktop/macos/scripts/agent-runtime-cache.sh", "desktop/macos/scripts/tests/test-swift-test-shard-volume.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "Swift shard scratches must be APFS clones on the build volume; a cross-volume run directory has to warn and skip the copy"
-  - id: desktop-macos-copy-tree
-    command: ["bash", "desktop/macos/tests/test-macos-copy-tree.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/scripts/macos-copy-tree.sh", "desktop/macos/tests/test-macos-copy-tree.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "bundle copies must clone file contents on APFS and still drop resource forks via ditto --norsrc"
-  - id: desktop-signed-artifact-smoke
-    command: ["bash", "desktop/macos/tests/test-signed-artifact-smoke.sh"]
-    triggers: ["desktop/macos/scripts/smoke-signed-desktop-artifact.sh", "desktop/macos/scripts/agent-runtime-payload.sh", "desktop/macos/tests/test-signed-artifact-smoke.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "the release lane shared the dev lane's blind spot: a present-but-empty pi-mono-extension satisfied its directory-exists check and still shipped an artifact that failed every chat turn"
-  - id: desktop-bundle-signatures
-    command: ["bash", "desktop/macos/scripts/tests/test-desktop-bundle-signatures.sh"]
-    triggers: ["codemagic.yaml", "desktop/macos/scripts/check-desktop-bundle-signatures.sh", "desktop/macos/scripts/tests/test-desktop-bundle-signatures.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "PR #19133's Xcode 27 release left nested ffmpeg unsigned; the pre-notarization guard must reject any unsigned Mach-O and ad-hoc release signature"
-  - id: desktop-release-artifact-helpers
-    command: ["bash", "desktop/macos/tests/test-desktop-release-artifact-helpers.sh"]
-    triggers: ["codemagic.yaml", "desktop/macos/scripts/create-desktop-dmgs.sh", "desktop/macos/scripts/create-omi-beta-variant.sh", "desktop/macos/scripts/notarize-desktop-artifacts.sh", "desktop/macos/tests/test-desktop-release-artifact-helpers.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "stable and Beta packaging must overlap independent work while waiting for every identity and refusing to staple a partial notarization batch"
-  - id: desktop-main-actor-xctest-hooks
-    command: ["python3", "desktop/macos/scripts/check-main-actor-xctest-hooks.py"]
-    triggers: ["desktop/macos/Desktop/Tests/**/*.swift", "desktop/macos/scripts/check-main-actor-xctest-hooks.py"]
-    lanes: ["local", "ci"]
-    reason: "Xcode 16.4 rejects non-Sendable XCTestCase transfers from @MainActor async lifecycle hooks; fail before the full Swift test build"
-  - id: desktop-main-actor-xctest-hooks-fixtures
-    command: ["python3", ".github/scripts/test_check_main_actor_xctest_hooks.py"]
-    triggers: ["desktop/macos/scripts/check-main-actor-xctest-hooks.py", ".github/scripts/test_check_main_actor_xctest_hooks.py"]
-    lanes: ["local", "ci"]
-    reason: "adversarial fixtures for the @MainActor XCTest lifecycle compiler-failure tripwire"
-  - id: desktop-compiler-gates
-    command: ["python3", "desktop/macos/scripts/check-desktop-compiler-gates.py"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/Desktop/Tests/**/*.swift", "desktop/macos/scripts/check-desktop-compiler-gates.py"]
-    lanes: ["local", "ci"]
-    reason: "#12867/#13548: `#if compiler(...)` compiled Liquid Glass APIs out of the pinned ship toolchain so CI stayed green while the shipped app silently built the system fallback; runtime `#available` with a fallback is the only sanctioned gate"
-  - id: desktop-compiler-gates-fixtures
-    command: ["python3", ".github/scripts/test_check_desktop_compiler_gates.py"]
-    triggers: ["desktop/macos/scripts/check-desktop-compiler-gates.py", ".github/scripts/test_check_desktop_compiler_gates.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "planted glass-style `#if compiler(>=6.2)` sabotage must fail the tripwire and removing it must pass; the allowlist is asserted by exact contents so it cannot silently grow"
-  - id: desktop-swift-format-lint
-    command: ["bash", "desktop/macos/scripts/swift-format-wrapper.sh", "lint-scope"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/Desktop/Tests/**/*.swift", "desktop/macos/Desktop/.swift-format", "desktop/macos/scripts/swift-format-wrapper.sh"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "#9843 Ticket 05: enforce pinned swift-format lint on all first-party Swift"
-  - id: desktop-swiftlint-config
-    command: ["python3", ".github/scripts/test_swiftlint_config.py"]
-    triggers: ["desktop/macos/Desktop/.swiftlint.yml", "desktop/macos/Desktop/Package.swift", "desktop/macos/Desktop/.swiftlint-baseline.json", "desktop/macos/scripts/prepare-swiftlint-baseline.py", "desktop/macos/scripts/swiftlint-wrapper.sh", ".github/scripts/git_bash.py", ".github/scripts/test_swiftlint_config.py"]
-    lanes: ["local", "ci"]
-    reason: "#9843 Ticket 06: SwiftLint safety config, plugin attachment, and baseline contract"
-  - id: desktop-swiftlint
-    command: ["bash", "desktop/macos/scripts/swiftlint-wrapper.sh", "lint"]
-    triggers: ["desktop/macos/Desktop/.swiftlint.yml", "desktop/macos/Desktop/.swiftlint-baseline.json", "desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/Desktop/Tests/**/*.swift", "desktop/macos/scripts/prepare-swiftlint-baseline.py", "desktop/macos/scripts/swiftlint-wrapper.sh"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "#9843 Ticket 06: pinned SwiftLint must reject new safety violations outside the committed baseline"
-  - id: desktop-swiftlint-baseline
-    command: ["python3", "desktop/macos/scripts/check-swiftlint-baseline.py", "--base", "{base}"]
-    triggers: ["desktop/macos/Desktop/.swiftlint-baseline.json", "desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/Desktop/Tests/**/*.swift", "desktop/macos/scripts/check-swiftlint-baseline.py"]
-    lanes: ["local", "ci"]
-    reason: "#9843 Ticket 07: SwiftLint baseline is down-only; swiftlint:disable requires named rule + reason"
-  - id: desktop-swiftlint-baseline-fixtures
-    command: ["python3", ".github/scripts/test_swiftlint_baseline_guard.py"]
-    triggers: ["desktop/macos/scripts/check-swiftlint-baseline.py", ".github/scripts/test_swiftlint_baseline_guard.py"]
-    lanes: ["local", "ci"]
-    reason: "#9843 Ticket 07: adversarial fixtures for baseline guard and disable policy"
-  - id: desktop-feature-sentinels
-    command: ["bash", "desktop/macos/tests/test-feature-sentinel-negative-control.sh"]
-    triggers: ["desktop/macos/Desktop/Package.swift", "desktop/macos/Desktop/Tests/SemanticFeatureSentinels/**/*.swift", "desktop/macos/tests/test-feature-sentinel-negative-control.sh", "desktop/macos/tests/test-feature-sentinel-compile-scope.sh"]
-    lanes: ["local", "ci"]
-    platforms: ["macos"]
-    reason: "#9843/#13144: semantic feature sentinels prove flags are active without compiling every unrelated Swift test target"
-  - id: desktop-feature-sentinel-scope-test
-    command: ["bash", "desktop/macos/tests/test-feature-sentinel-compile-scope.sh"]
-    triggers: ["desktop/macos/Desktop/Package.swift", "desktop/macos/tests/test-feature-sentinel-negative-control.sh", "desktop/macos/tests/test-feature-sentinel-compile-scope.sh", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#13144: the feature sentinel must select its compile-only target and never regress to a package-wide --build-tests invocation"
-  - id: desktop-hub-controller-ratchet
-    command: ["python3", "desktop/macos/scripts/check-hub-controller-ratchet.py"]
-    triggers: ["desktop/macos/Desktop/Sources/FloatingControlBar/RealtimeHubController.swift", "desktop/macos/scripts/check-hub-controller-ratchet.py"]
-    lanes: ["local", "ci"]
-    reason: "realtime hub extracted-type ownership anti-regrowth ratchet"
   - id: task-capture-authority
     command: ["python3", ".github/scripts/check_task_capture_authority.py"]
-    triggers: ["backend/utils/task_intelligence/**", "backend/utils/conversations/process_conversation.py", "backend/config/task_intelligence_sources_v1.json", "desktop/macos/Desktop/Sources/ProactiveAssistants/Assistants/TaskExtraction/**", ".github/scripts/check_task_capture_authority.py"]
+    triggers: ["backend/utils/task_intelligence/**", "backend/utils/conversations/process_conversation.py", "backend/config/task_intelligence_sources_v1.json", ".github/scripts/check_task_capture_authority.py"]
     lanes: ["local", "ci"]
     reason: "INV-TASK-2: automatic capture proposes; four shipped paths wrote tasks the user never asked for"
   - id: task-capture-authority-tests
@@ -1576,46 +1241,6 @@ checks:
     triggers: [".github/scripts/check_task_capture_authority.py", ".github/scripts/test_check_task_capture_authority.py", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "the guard must still fail on each shape it was written for"
-  - id: desktop-auth-session-ratchet
-    command: ["python3", ".github/scripts/check_desktop_auth_session.py"]
-    triggers: ["desktop/macos/Desktop/Sources/APIClient.swift", "desktop/macos/Desktop/Sources/AuthService.swift", "desktop/macos/Desktop/Sources/AuthSessionCoordinator.swift", "desktop/macos/Desktop/Sources/DesktopKeychainStore.swift", "desktop/macos/Desktop/Sources/OmiApp.swift", "desktop/macos/Desktop/Sources/Auth/**/*.swift", ".github/scripts/check_desktop_auth_session.py"]
-    lanes: ["local", "ci"]
-    reason: "INV-AUTH-1 desktop session surfaces changed"
-  - id: desktop-test-quality
-    command: ["python3", "desktop/macos/scripts/check_desktop_test_quality.py"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", "desktop/macos/Desktop/Tests/**/*.swift", "desktop/macos/scripts/check_desktop_test_quality.py", "desktop/macos/scripts/swift-test-suites.sh"]
-    lanes: ["local", "ci"]
-    reason: "desktop Swift production or test structure changed"
-  - id: desktop-test-quality-fixtures
-    command: ["python3", "desktop/macos/scripts/tests/test_check_desktop_test_quality.py"]
-    triggers: ["desktop/macos/scripts/check_desktop_test_quality.py", "desktop/macos/scripts/tests/test_check_desktop_test_quality.py", "desktop/macos/scripts/tests/fixtures/desktop_test_quality/**", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "fixture and CLI regressions prove desktop quality ratchets reject new shared defaults mutations and malformed exceptions"
-  - id: desktop-chat-selection-boundary
-    command: ["python3", ".github/scripts/check_chat_selection_boundary.py"]
-    triggers: ["desktop/macos/Desktop/Sources/**/*.swift", ".github/scripts/check_chat_selection_boundary.py", ".github/failure-classes/FC-selection-overlay-layout-loop.json", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "PR #10834 reopened FC-selection-overlay-layout-loop in Omi Beta 0.12.146; SwiftUI has no type-level way to exclude SelectionOverlay, so this boundary protects the authoritative render files with a blanket ban and adds a repo-wide chained-modifier rule: OmiMarkdown followed by enabled native selection fails CI on any desktop surface, which is what would have caught conversation detail when its markdown gained a SwiftUI-selection ancestor"
-  - id: desktop-chat-selection-boundary-fixtures
-    command: ["python3", ".github/scripts/test_check_chat_selection_boundary.py"]
-    triggers: [".github/scripts/check_chat_selection_boundary.py", ".github/scripts/test_check_chat_selection_boundary.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "adversarial fixtures prove the live-chat selection boundary rejects enabled modifiers, escape hatches, missing protection, and missing explicit disablement"
-  - id: desktop-agent-runtime-convergence-ratchet
-    command: ["python3", "desktop/macos/scripts/check-agent-runtime-convergence-ratchet.py"]
-    triggers: ["desktop/macos/Desktop/Sources/Providers/ChatProvider.swift", "desktop/macos/Desktop/Sources/Chat/AgentRuntimeProcess.swift", "desktop/macos/Desktop/Sources/Chat/AgentRuntimeBridgeLifecycle.swift", "desktop/macos/scripts/check-agent-runtime-convergence-ratchet.py", "desktop/macos/scripts/agent-runtime-convergence-ratchet.json"]
-    lanes: ["local", "ci"]
-    reason: "#9688 keeps bridge lifecycle/context decisions extracted and both historic coordinator files bounded"
-  - id: desktop-agent-runtime-contract-conformance
-    command: ["bash", "desktop/macos/scripts/test-tool-surfaces.sh"]
-    triggers: ["desktop/macos/agent/contracts/**", "desktop/macos/agent/src/adapters/**/*.ts", "desktop/macos/agent/src/runtime/control-tools.ts", "desktop/macos/agent/src/runtime/contract-schema.ts", "desktop/macos/agent/src/runtime/relay-tool-result.ts", "desktop/macos/agent/src/runtime/tool-result-envelope.ts", "desktop/macos/agent/tests/agent-runtime-contract-fixtures.test.ts", "desktop/macos/agent/tests/control-tools.test.ts", "desktop/macos/agent/tests/relay-tool-result.test.ts", "desktop/macos/agent/tests/runtime-adapter-contract-conformance.test.ts", "desktop/macos/scripts/test-tool-surfaces.sh", "desktop/macos/scripts/agent-logic-harness.sh", "desktop/macos/scripts/check-spawn-receipt-fixtures.sh"]
-    lanes: ["local", "ci"]
-    reason: "#9688 gates adapter lifecycle fixtures and artifact-backed bounded tool-result delivery"
-  - id: desktop-spawn-receipt-fixtures-v1
-    command: ["bash", "desktop/macos/scripts/check-spawn-receipt-fixtures.sh"]
-    triggers: ["desktop/macos/agent/src/runtime/agent-spawn-journal.ts", "desktop/macos/agent/fixtures/spawn-receipt/**", "desktop/macos/agent/tests/spawn-receipt-fixtures.test.ts", "desktop/macos/scripts/check-spawn-receipt-fixtures.sh", "desktop/macos/Desktop/Sources/FloatingControlBar/RealtimeSpawnReceipt.swift", "desktop/macos/Desktop/Tests/RealtimeHubSpawnAgentTests.swift"]
-    lanes: ["local", "ci"]
-    reason: "cross-language realtime spawn receipt producer/consumer contract"
   - id: release-eligibility-contract
     command: ["python3", ".github/scripts/check_release_eligibility.py"]
     triggers: [".github/workflows/release-eligibility.yml", ".github/actions/release-eligibility/**", ".github/scripts/verify_release_eligibility.py", ".github/scripts/check_release_eligibility.py", ".github/scripts/test_check_release_eligibility.py", ".github/checks-manifest.yaml"]
@@ -1636,11 +1261,6 @@ checks:
     triggers: [".github/workflows/gcp_backend.yml", ".github/workflows/gcp_backend_auto_dev.yml", ".github/actions/deploy-backend-stack/**", ".github/actions/firestore-readiness/**", ".github/scripts/verify_backend_release_admission.py", ".github/scripts/verify_auto_backend_release_admission.py", ".github/scripts/check_backend_deploy_source_admission.py", ".github/scripts/test_check_backend_deploy_source_admission.py", ".github/scripts/test_verify_auto_backend_release_admission.py", ".github/scripts/workflow_composite_contract.py", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "#9991 mutation-tests workflow-run event, result, branch, SHA, repository, and manual proof drift"
-  - id: workerd-chart-release-identity
-    command: ["bash", "backend-go/deploy/workerd/test-render.sh"]
-    triggers: ["backend-go/deploy/workerd/**", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "SCA-3883 keeps the workerd release identity stable for equal inputs, sensitive to tree, digest and Release values, and refusing on any failure"
   - id: backend-release-floor-fixtures
     command: ["python3", ".github/scripts/test_verify_backend_release_floor.py"]
     triggers: [".github/workflows/gcp_backend.yml", ".github/actions/deploy-backend-stack/**", ".github/scripts/verify_backend_release_floor.py", ".github/scripts/test_verify_backend_release_floor.py", "backend/deploy/release_floor.json", ".github/checks-manifest.yaml"]
@@ -1678,17 +1298,17 @@ checks:
     reason: "#10163 mutation-tests branch bypass and GITHUB_SHA image mislabeling"
   - id: production-data-plane-routing
     command: ["python3", ".github/scripts/test_check_mobile_production_routing.py"]
-    triggers: ["codemagic.yaml", "app/lib/env/dev_env.dart", "app/lib/env/prod_env.dart", "app/lib/main.dart", "app/lib/utils/environment_detector.dart", "desktop/macos/Desktop/Sources/AppBuild.swift", "desktop/macos/Desktop/Sources/DesktopBackendEnvironment.swift", "desktop/macos/Desktop/Sources/GoogleService-Info*.plist", "backend/charts/**", ".github/workflows/**", "backend/docs/runbooks/desktop-backend-cloud-run-ownership.md", ".github/scripts/check-mobile-production-routing.py", ".github/scripts/test_check_mobile_production_routing.py", ".github/checks-manifest.yaml"]
+    triggers: ["codemagic.yaml", "app/lib/env/dev_env.dart", "app/lib/env/prod_env.dart", "app/lib/main.dart", "app/lib/utils/environment_detector.dart", "backend/charts/**", ".github/workflows/**", "backend/docs/runbooks/desktop-backend-cloud-run-ownership.md", ".github/scripts/check-mobile-production-routing.py", ".github/scripts/test_check_mobile_production_routing.py", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "INV-DATA-1 mutation-tests every production-family mobile and desktop routing authority and rejects retired GKE desktop-backend ownership"
   - id: desktop-backend-release-boundary
     command: ["python3", ".github/scripts/check-desktop-backend-release-policy.py"]
-    triggers: [".github/workflows/desktop_backend_auto_dev.yml", ".github/workflows/desktop_backend_prod.yml", ".github/workflows/desktop_backend_recover_prod.yml", ".github/workflows/desktop_promote_prod.yml", ".github/scripts/desktop_backend_candidate_probe.py", ".github/scripts/verify_desktop_backend_image_lineage.py", ".github/scripts/check-desktop-backend-release-policy.py", "backend/Dockerfile.desktop_backend", "backend/**/*.py", "backend/pylock.runtime.toml", "desktop/macos/pi-mono-extension/index.ts", ".github/checks-manifest.yaml"]
+    triggers: [".github/workflows/desktop_backend_auto_dev.yml", ".github/workflows/desktop_backend_prod.yml", ".github/workflows/desktop_backend_recover_prod.yml", ".github/scripts/desktop_backend_candidate_probe.py", ".github/scripts/verify_desktop_backend_image_lineage.py", ".github/scripts/check-desktop-backend-release-policy.py", "backend/Dockerfile.desktop_backend", "backend/**/*.py", "backend/pylock.runtime.toml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "desktop-backend candidates must prove immutable OCI-index-to-linux/amd64 lineage, authenticated streamed chat with terminal usage, and managed voice-provider paths before any Cloud Run traffic shift"
   - id: desktop-backend-release-boundary-fixtures
     command: ["python3", ".github/scripts/test_check_desktop_backend_release_policy.py"]
-    triggers: [".github/workflows/desktop_backend_auto_dev.yml", ".github/workflows/desktop_backend_prod.yml", ".github/workflows/desktop_backend_recover_prod.yml", ".github/workflows/desktop_promote_prod.yml", ".github/scripts/verify_desktop_backend_image_lineage.py", ".github/scripts/check-desktop-backend-release-policy.py", ".github/scripts/test_check_desktop_backend_release_policy.py", "backend/Dockerfile.desktop_backend", "backend/**/*.py", "backend/pylock.runtime.toml", "desktop/macos/pi-mono-extension/index.ts", ".github/checks-manifest.yaml"]
+    triggers: [".github/workflows/desktop_backend_auto_dev.yml", ".github/workflows/desktop_backend_prod.yml", ".github/workflows/desktop_backend_recover_prod.yml", ".github/scripts/verify_desktop_backend_image_lineage.py", ".github/scripts/check-desktop-backend-release-policy.py", ".github/scripts/test_check_desktop_backend_release_policy.py", "backend/Dockerfile.desktop_backend", "backend/**/*.py", "backend/pylock.runtime.toml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "mutation fixtures reject traffic-before-proof, missing reconciler actAs preflight, mutable/stale/wrong-platform images, automatic production deploys, baked runtime credentials, and chat-contract drift"
   - id: desktop-backend-traffic-lineage-fixtures
@@ -1701,26 +1321,6 @@ checks:
     triggers: [".github/scripts/desktop_backend_candidate_probe.py", ".github/scripts/test_desktop_backend_candidate_probe.py", "backend/**/*.py", "backend/pylock.runtime.toml", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "candidate evidence must require two authenticated streamed chat turns with terminal usage, bounded streaming, Firestore readiness, and secure token handling"
-  - id: stable-pointer-precondition-cli
-    command: ["python3", ".github/scripts/check_stable_pointer_precondition.py", "--help"]
-    triggers: [".github/workflows/desktop_promote_prod.yml", ".github/scripts/check_stable_pointer_precondition.py", ".github/scripts/verify_stable_appcast.py", ".github/scripts/test_stable_promotion_verifiers.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#10163 keeps Stable retry acknowledgement and appcast verification executable"
-  - id: stable-pointer-precondition-fixtures
-    command: ["python3", ".github/scripts/test_stable_promotion_verifiers.py"]
-    triggers: [".github/workflows/desktop_promote_prod.yml", ".github/scripts/check_stable_pointer_precondition.py", ".github/scripts/verify_stable_appcast.py", ".github/scripts/test_stable_promotion_verifiers.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#10163 mutation-sensitive Stable retry and default-channel feed fixtures"
-  - id: desktop-backend-drift-cli
-    command: ["python3", ".github/scripts/check_desktop_backend_drift.py", "--self-test"]
-    triggers: [".github/workflows/desktop_promote_prod.yml", ".github/scripts/check_desktop_backend_drift.py", ".github/scripts/test_check_desktop_backend_drift.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "stable promotion must show serving-backend drift against main without inventing SHAs or failing the pointer transition"
-  - id: desktop-backend-drift-fixtures
-    command: ["python3", ".github/scripts/test_check_desktop_backend_drift.py"]
-    triggers: [".github/workflows/desktop_promote_prod.yml", ".github/scripts/check_desktop_backend_drift.py", ".github/scripts/test_check_desktop_backend_drift.py", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "drift script must treat missing health SHAs as unknown and keep --strict off the promotion path"
   - id: hume-ai-create-memory-route-tests
     command: ["python3", "plugins/hume-ai/test_create_omi_memory_route.py"]
     triggers: ["plugins/hume-ai/**", ".github/checks-manifest.yaml"]
@@ -1733,7 +1333,7 @@ checks:
     reason: "hume-ai's /audio, /save-emotion-memory and /force-send-notification routes take uid from the query string with no caller authentication and write emotion memories into any user's Omi account with the app's integration key or push notifications to any user; the shared-secret guard must fail closed when unconfigured and reject missing/wrong tokens"
   - id: dead-code-ratchet
     command: ["python3", ".github/scripts/check_dead_code.py"]
-    triggers: ["app/lib/**", "app/pubspec.yaml", "backend/**/*.py", "desktop/macos/agent/**", "desktop/windows/src/**", ".github/scripts/check_dead_code.py", ".github/scripts/dead_code/**", ".github/checks-manifest.yaml"]
+    triggers: ["app/lib/**", "app/pubspec.yaml", "backend/**/*.py", ".github/scripts/check_dead_code.py", ".github/scripts/dead_code/**", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "57 unreachable Flutter files accumulated until a June 2026 security fix landed on unreachable code; import-graph reachability (flutter from main.dart, agent, windows entries, incl. dynamic import(), string-spawned .js/.mjs siblings, and the @renderer alias) plus zero-importer backend buckets now fail NEW dead code with a delete-or-allowlist-with-reason fix, and the committed baseline only shrinks. Backend triggers are all of backend/**/*.py because scan_backend reads every non-test backend .py as an import source and mention text — the older five-lib-prefix list let routers/scripts/main.py edits create dead code without tripping the ratchet"
   - id: dead-code-ratchet-tests
@@ -2011,11 +1611,6 @@ checks:
     triggers: ["plugins/omi-dropbox-app/main.py", "plugins/omi-dropbox-app/test_main.py", ".github/checks-manifest.yaml"]
     lanes: ["local", "ci"]
     reason: "#14130: harden error handling, type validation, audio buffer bounding, sample rate validation, timezone-aware datetime"
-  - id: desktop-build-source-identity
-    command: ["bash", "desktop/macos/tests/test-desktop-build-identity.sh"]
-    triggers: ["desktop/macos/run.sh", "desktop/macos/scripts/desktop-build-identity.sh", "desktop/macos/scripts/desktop-health-check.py", "desktop/macos/scripts/desktop-core-harness.sh", "desktop/macos/tests/test-desktop-build-identity.sh", "desktop/macos/Desktop/Sources/Automation/DesktopBuildIdentity.swift", "desktop/macos/Desktop/Sources/DesktopAutomationBridge.swift", ".github/checks-manifest.yaml"]
-    lanes: ["local", "ci"]
-    reason: "#13126: a healthy named bundle could be signed, authenticated, and routed correctly while exposing no source receipt, so verification from a reused E2E pool slot could not prove which revision actually ran"
   - id: app-addressability
     command: ["python3", "scripts/check_app_addressability.py", "--changed-files", "{changed_files}", "--base", "{base}"]
     triggers: ["app/lib/**/*.dart", "app/test/support/addressability_widgets.dart", "app/contracts/addressability/**", "scripts/check_app_addressability.py", ".github/checks-manifest.yaml"]
@@ -2109,18 +1704,12 @@ checks:
 exempt:
   - path: "backend/scripts/check_cloud_run_env_drift.py"
     reason: "named only in backend-emulator-proofs.yml's path filter (a proof imports it, #26303); no workflow invokes it as a check"
-  - path: ".github/scripts/check-desktop-beta-freshness.py"
-    reason: "hourly doctor job hits the public beta appcast; behavioral coverage is desktop-beta-freshness-tests"
-  - path: ".github/scripts/check-desktop-prod-promotion-policy.py"
-    reason: "release-policy full-tree check, not diff-scoped"
   - path: ".github/scripts/check-deployment-concurrency.py"
     reason: "deployment concurrency policy full-tree check, not diff-scoped"
   - path: ".github/scripts/check_admin_deploy_scope.py"
     reason: "runtime classifier invoked by gcp_admin.yml; contract and fixtures are admin-deploy-scope*"
   - path: ".github/scripts/check_desktop_backend_traffic_regression.py"
     reason: "runtime promotion gate invoked by desktop_backend_auto_dev.yml; contract and fixtures are desktop-backend-traffic-lineage-fixtures"
-  - path: ".github/scripts/check_desktop_backend_drift.py"
-    reason: "runtime promotion reporter invoked by desktop_promote_prod.yml; contract and fixtures are desktop-backend-drift-*"
   - path: "backend/scripts/check_release_tree.py"
     reason: "runtime promotion gate invoked by gcp_diarizer.yml worker digest promotion and the M3 train pre-check; fixtures are backend/tests/unit/test_check_release_tree.py"
   - path: ".github/scripts/check_isinstance_return_ratchet.py"
