@@ -1,0 +1,173 @@
+name: Build Android UAT APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: Backend API base URL for the UAT APK
+        required: false
+        type: string
+        default: 'http://184.196.74.25:8000/'
+      target_platforms:
+        description: Android ABI target platforms passed to flutter build apk
+        required: false
+        type: choice
+        default: 'android-arm64'
+        options:
+          - 'android-arm64'
+          - 'android-arm,android-arm64'
+      release_notes:
+        description: Optional release notes for Firebase App Distribution
+        required: false
+        type: string
+        default: 'Android UAT build'
+      firebase_tester_groups:
+        description: Optional Firebase App Distribution tester groups (comma-separated)
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-uat-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+  NDK_VERSION: "28.2.13676358"
+
+jobs:
+  build-android-uat:
+    name: Build Android UAT APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost /usr/local/share/chromium /usr/local/lib/node_modules
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.5
+          cache: true
+
+      - name: Cache build_runner state
+        uses: actions/cache@v6
+        with:
+          path: app/.dart_tool/build
+          key: ${{ runner.os }}-flutter-uat-buildrunner-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-flutter-uat-buildrunner-${{ hashFiles('app/pubspec.lock') }}-
+            ${{ runner.os }}-flutter-uat-buildrunner-
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: false
+
+      - name: Restore pinned Android NDK
+        uses: actions/cache/restore@v6
+        with:
+          path: /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
+          key: ${{ runner.os }}-android-ndk-${{ env.NDK_VERSION }}
+
+      - name: Install pinned Android NDK
+        run: python3 .github/scripts/install_android_ndk.py --ndk-version "$NDK_VERSION"
+
+      - name: Stage google-services.json for cdp.android.app.dev
+        env:
+          ANDROID_UAT_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_UAT_GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          mkdir -p app/android/app/src/dev
+          if [ -n "${ANDROID_UAT_GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s\n' "$ANDROID_UAT_GOOGLE_SERVICES_JSON" > app/android/app/src/dev/google-services.json
+          fi
+          if [ ! -f app/android/app/src/dev/google-services.json ]; then
+            echo "::error::Missing ANDROID_UAT_GOOGLE_SERVICES_JSON secret (and no local dev google-services.json in repo)."
+            exit 1
+          fi
+
+      - name: Configure Android signing keystore
+        id: signing
+        env:
+          ANDROID_UAT_KEYSTORE_BASE64: ${{ secrets.ANDROID_UAT_KEYSTORE_BASE64 }}
+          ANDROID_UAT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UAT_KEYSTORE_PASSWORD }}
+          ANDROID_UAT_KEY_ALIAS: ${{ secrets.ANDROID_UAT_KEY_ALIAS }}
+          ANDROID_UAT_KEY_PASSWORD: ${{ secrets.ANDROID_UAT_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_UAT_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_UAT_KEYSTORE_BASE64" | base64 -d > app/android/uat.jks
+            cat > app/android/key.properties <<EOF
+          storeFile=uat.jks
+          storePassword=${ANDROID_UAT_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_UAT_KEY_ALIAS}
+          keyPassword=${ANDROID_UAT_KEY_PASSWORD}
+          EOF
+            {
+              echo "keystore_path=${GITHUB_WORKSPACE}/app/android/uat.jks"
+              echo "keystore_password=${ANDROID_UAT_KEYSTORE_PASSWORD}"
+              echo "key_alias=${ANDROID_UAT_KEY_ALIAS}"
+              echo "key_password=${ANDROID_UAT_KEY_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_UAT_KEYSTORE_BASE64 secret is unset; using prebuilt debug keystore."
+            cp app/setup/prebuilt/key.properties app/android/key.properties
+            {
+              echo "keystore_path=${GITHUB_WORKSPACE}/app/setup/prebuilt/debug.keystore"
+              echo "keystore_password=android"
+              echo "key_alias=androiddebugkey"
+              echo "key_password=android"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Android UAT APK
+        env:
+          OMI_UAT_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.ANDROID_UAT_API_BASE_URL || 'http://184.196.74.25:8000/' }}
+          OMI_ANDROID_TARGET_PLATFORMS: ${{ github.event.inputs.target_platforms || 'android-arm64' }}
+          OMI_POSTHOG_API_KEY: ${{ vars.ANDROID_UAT_POSTHOG_API_KEY || '' }}
+          CM_KEYSTORE_PATH: ${{ env.keystore_path }}
+          CM_KEYSTORE_PASSWORD: ${{ env.keystore_password }}
+          CM_KEY_ALIAS: ${{ env.key_alias }}
+          CM_KEY_PASSWORD: ${{ env.key_password }}
+        run: bash app/scripts/build_android_uat_apk.sh
+
+      - name: Upload UAT APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: omi-android-uat-${{ github.run_number }}
+          path: app/build/app/outputs/flutter-apk/app-dev-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Distribute via Firebase App Distribution (optional)
+        if: ${{ secrets.FIREBASE_ANDROID_APP_ID != '' && secrets.FIREBASE_APP_DISTRIBUTION_SA_JSON != '' }}
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          serviceCredentialsFileContent: ${{ secrets.FIREBASE_APP_DISTRIBUTION_SA_JSON }}
+          groups: ${{ github.event.inputs.firebase_tester_groups || vars.FIREBASE_TESTER_GROUPS || '' }}
+          releaseNotes: ${{ github.event.inputs.release_notes }}
+          file: app/build/app/outputs/flutter-apk/app-dev-release.apk

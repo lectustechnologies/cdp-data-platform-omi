@@ -19,7 +19,7 @@ flavors:
       icon: "assets/images/app_launcher_icon.png"
     android:
       icon: "assets/images/app_launcher_icon.png"
-      applicationId: "com.friend.ios.dev"
+      applicationId: "cdp.android.app.dev"
       firebase:
         config: "app/android/app/src/dev/google-services.json"
     ios:

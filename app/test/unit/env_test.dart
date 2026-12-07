@@ -79,6 +79,14 @@ void main() {
       expect(AppEnvironmentProfile.localProd.authCallbackScheme, 'omi');
     });
 
+    test('uat pairs real Firebase auth with the EC2 staging endpoint without the emulator', () {
+      expect(AppEnvironmentProfile.uat.defaultApiBaseUrl, 'http://184.196.74.25:8000/');
+      expect(AppEnvironmentProfile.uat.firebaseProjectId, 'cdp-data-platform-t');
+      expect(AppEnvironmentProfile.uat.usesFirebaseAuthEmulator, isFalse);
+      expect(AppEnvironmentProfile.uat.allowsProductionData, isFalse);
+      expect(AppEnvironmentProfile.uat.authCallbackScheme, 'omi-dev');
+    });
+
     test('local profile rejects a production Firebase project', () {
       expect(
         () =>
@@ -240,6 +248,34 @@ void main() {
           configuredApiBaseUrl: 'not a url',
           releaseBuild: false,
         ),
+        throwsStateError,
+      );
+    });
+
+    test('uat accepts http and https endpoints in release builds', () {
+      for (final endpoint in [
+        'http://184.196.74.25:8000/',
+        'https://uat-api.example.com/',
+      ]) {
+        Env.validateStartupRouting(
+          productionFamily: false,
+          configuredProfile: AppEnvironmentProfile.uat,
+          configuredApiBaseUrl: endpoint,
+          releaseBuild: true,
+        );
+      }
+      expect(
+        () => Env.validateStartupRouting(
+          productionFamily: false,
+          configuredProfile: AppEnvironmentProfile.uat,
+          configuredApiBaseUrl: 'not a url',
+          releaseBuild: true,
+        ),
+        throwsStateError,
+      );
+      Env.validateFirebaseProject(projectId: 'cdp-data-platform-t', configuredProfile: AppEnvironmentProfile.uat);
+      expect(
+        () => Env.validateFirebaseProject(projectId: 'demo-omi-local', configuredProfile: AppEnvironmentProfile.uat),
         throwsStateError,
       );
     });
